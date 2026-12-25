@@ -1,0 +1,125 @@
+{
+  "name": "Toy",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name des Toys, z. B. Dildo dunkelrot"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "dildo",
+        "plug",
+        "wand",
+        "bullet",
+        "ring",
+        "other"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink",
+        "yellow",
+        "green",
+        "gray"
+      ],
+      "default": "dildo"
+    },
+    "color": {
+      "type": "string"
+    },
+    "material": {
+      "type": "string"
+    },
+    "length_cm": {
+      "type": "number",
+      "description": "L\u00e4nge in Zentimetern, f\u00fcr die richtige Gr\u00f6\u00dfe im Bild"
+    },
+    "diameter_cm": {
+      "type": "number",
+      "description": "Durchmesser in Zentimetern"
+    },
+    "usage": {
+      "type": "string",
+      "enum": [
+        "insert",
+        "place"
+      ],
+      "enumColors": [
+        "blue",
+        "green"
+      ],
+      "default": "insert",
+      "description": "Wird es eingef\u00fchrt oder nur aufgelegt"
+    },
+    "insertable_cm": {
+      "type": "number",
+      "description": "Wie viel davon eingef\u00fchrt wird, in Zentimetern"
+    },
+    "markers": {
+      "type": "array",
+      "description": "Markierungen auf den Bildern: Ansicht, Art (insert_start, insert_end, grip) und die Lage als Anteil 0 bis 1",
+      "items": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "type": "string",
+            "description": "full, front, side, back, top oder bottom"
+          },
+          "kind": {
+            "type": "string",
+            "description": "insert_start, insert_end oder grip"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Was das Toy besonders macht, f\u00fcr den Prompt"
+    },
+    "full_asset_id": {
+      "type": "string",
+      "description": "Bild des ganzen Toys"
+    },
+    "front_asset_id": {
+      "type": "string"
+    },
+    "side_asset_id": {
+      "type": "string"
+    },
+    "back_asset_id": {
+      "type": "string"
+    },
+    "top_asset_id": {
+      "type": "string"
+    },
+    "bottom_asset_id": {
+      "type": "string",
+      "description": "Bild von unten, f\u00fcr die Unterseite und den Sockel"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
