@@ -1,0 +1,166 @@
+{
+  "name": "Run",
+  "type": "object",
+  "properties": {
+    "scene_id": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "mode_scene",
+        "mode_background",
+        "mode_recreate"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "purple"
+      ],
+      "default": "mode_scene"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "him",
+        "her",
+        "third"
+      ],
+      "enumColors": [
+        "blue",
+        "pink",
+        "green"
+      ],
+      "default": "third",
+      "description": "Wer die Aufnahme macht"
+    },
+    "prompt_en": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "resolution": {
+      "type": "string"
+    },
+    "asset_id": {
+      "type": "string"
+    },
+    "parent_asset_id": {
+      "type": "string"
+    },
+    "identity_asset_id": {
+      "type": "string",
+      "description": "Referenzbild Sie, gegen das gepr\u00fcft wurde"
+    },
+    "identity_asset_id_him": {
+      "type": "string",
+      "description": "Referenzbild Du, gegen das gepr\u00fcft wurde"
+    },
+    "env_asset_id": {
+      "type": "string",
+      "description": "Umfeldbild, gegen das der Hintergrund gepr\u00fcft wurde"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "same",
+        "unsure",
+        "different",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red",
+        "gray"
+      ]
+    },
+    "verdictKindHim": {
+      "type": "string",
+      "description": "Art der Pr\u00fcfung gegen seine Referenz: Gesicht oder K\u00f6rper"
+    },
+    "verdict_him": {
+      "type": "string",
+      "enum": [
+        "same",
+        "unsure",
+        "different",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red",
+        "gray"
+      ]
+    },
+    "verdict_anatomy": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fail",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ]
+    },
+    "verdict_background": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "fail",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "assertion": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "credits_estimate": {
+      "type": "number"
+    },
+    "credits_actual": {
+      "type": "number"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "scene_id"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "name": "ScenePreset",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "mode_scene",
+        "mode_background",
+        "mode_recreate"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "purple"
+      ],
+      "default": "mode_scene"
+    },
+    "scene_id": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "him",
+        "her",
+        "third"
+      ],
+      "enumColors": [
+        "blue",
+        "pink",
+        "green"
+      ],
+      "default": "third",
+      "description": "Wer die Aufnahme macht"
+    },
+    "squirt": {
+      "type": "string",
+      "enum": [
+        "off",
+        "on"
+      ],
+      "enumColors": [
+        "gray",
+        "blue"
+      ],
+      "default": "off"
+    },
+    "pen_state": {
+      "type": "string"
+    },
+    "toy_id": {
+      "type": "string"
+    },
+    "toy_state": {
+      "type": "string"
+    },
+    "toy_holder": {
+      "type": "string"
+    },
+    "outfit_id": {
+      "type": "string"
+    },
+    "outfit_color": {
+      "type": "string"
+    },
+    "his_head_mode": {
+      "type": "string",
+      "enum": [
+        "as_in_template",
+        "anonymous",
+        "visible"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "green"
+      ],
+      "default": "as_in_template",
+      "description": "Kopfmodus: nicht im Bild, nur K\u00f6rper oder Gesicht sichtbar"
+    },
+    "head_mode": {
+      "type": "string",
+      "description": "Kopfhaltung in der Vorlagen-Nachstellung"
+    },
+    "her_asset_id": {
+      "type": "string"
+    },
+    "template_asset_id": {
+      "type": "string"
+    },
+    "env_id": {
+      "type": "string"
+    },
+    "env_asset_id": {
+      "type": "string"
+    },
+    "camera_id": {
+      "type": "string"
+    },
+    "light_id": {
+      "type": "string"
+    },
+    "fluid_amount": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "resolution": {
+      "type": "string"
+    },
+    "extras": {
+      "type": "string"
+    },
+    "usage_count": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
