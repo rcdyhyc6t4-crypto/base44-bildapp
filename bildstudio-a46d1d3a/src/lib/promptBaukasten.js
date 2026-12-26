@@ -1,7 +1,7 @@
 // promptBaukasten.js
 import {
-  ART, ART_ORDER, BLOECKE, CAMS, FOCUS, GRENZE, LEER, LOOKS, NEG_MAX,
-  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, ORT_TYPEN, POV_ACHSEN,
+  ART, ART_ORDER, BLOECKE, CAMS, EN, FOCUS, GRENZE, LEER, LOOKS, NEG_MAX,
+  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, POV_ACHSEN, TIE,
   QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, THIRD_CAMERAS,
   KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE, MENGE,
   NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
@@ -27,6 +27,11 @@ const HANDFESSELN = [
   "an den Stuhl",
   "gespreizt",
 ];
+
+function en(wert) {
+  if (!wert) return "";
+  return EN[wert] ?? String(wert).toLowerCase();
+}
 
 export function leereWahl() {
   return { ...LEER, prompt: "", negativ: "" };
@@ -66,10 +71,6 @@ function haendeBelegt(wahl) {
   return Boolean(wahl?.fesseln && HANDFESSELN.includes(wahl.fesseln));
 }
 
-function ortsTypen(ort) {
-  return ORT_TYPEN[ort] ?? [];
-}
-
 export function aktionenFuer(wahl) {
   const r = wahl?.refs;
   const alle = ART_ORDER.filter((id) => ART[id]);
@@ -95,15 +96,14 @@ export function posesFuer(wahl) {
       : []
     : art.stellungen ?? [];
   if (!wahl.ort) return liste;
-  const typen = ortsTypen(wahl.ort);
-  return liste.filter((p) => typen.includes(p.ort));
+  return liste.filter((p) => (p.orte ?? []).includes(wahl.ort));
 }
 
 export function orteFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return ORTE;
-  const typen = new Set(allePosen(art).map((p) => p.ort));
-  return ORTE.filter((o) => ortsTypen(o).some((t) => typen.has(t)));
+  const moeglich = new Set(allePosen(art).flatMap((p) => p.orte ?? []));
+  return ORTE.filter((o) => moeglich.has(o));
 }
 
 export function kamerasFuer(wahl) {
@@ -120,10 +120,8 @@ export function kleidungFuer() {
 }
 
 export function fesselnFuer(wahl) {
-  if (!wahl?.ort) return FESSELN_OHNE_HALT;
-  const typen = ortsTypen(wahl.ort);
-  const halt = typen.includes("kanten") || typen.includes("wand");
-  return halt ? FESSELN : FESSELN_OHNE_HALT;
+  if (wahl?.ort && TIE.includes(wahl.ort)) return FESSELN;
+  return FESSELN_OHNE_HALT;
 }
 
 export function fluessigFuer(wahl) {
@@ -158,8 +156,7 @@ export function startPose(artId, werkzeug, ort) {
   const liste = werkzeug ? art[werkzeug]?.stellungen : art.stellungen;
   if (!liste) return null;
   if (!ort) return liste[0]?.id ?? null;
-  const typen = ortsTypen(ort);
-  return liste.find((p) => typen.includes(p.ort))?.id ?? null;
+  return liste.find((p) => (p.orte ?? []).includes(ort))?.id ?? null;
 }
 
 export function startTiefe(wahl) {
@@ -214,11 +211,11 @@ export function uebersicht(wahl) {
 
 function refsText(refs) {
   switch (refs) {
-    case 0: return "only the woman in frame, the man is the camera";
-    case 1: return "the woman and the man, both in frame";
-    case 2: return "the woman and two men";
-    case 3: return "only the man in frame, the woman is the camera";
-    case 4: return "the woman in frame, the man stays outside the frame";
+    case 0: return "exactly one person visible, handheld camera from just outside the frame";
+    case 1: return "a woman and a man, both fully visible";
+    case 2: return "a woman and two men, all three fully visible";
+    case 3: return "exactly one person visible, handheld camera from just outside the frame";
+    case 4: return "exactly one person visible, handheld camera from just outside the frame";
     default: return "";
   }
 }
@@ -226,49 +223,49 @@ function refsText(refs) {
 export function buildPrompt(wahl) {
   const teile = [];
   teile.push("amateur photo, shot handheld on a phone, natural skin texture");
-  if (wahl?.look) teile.push(`light: ${wahl.look.toLowerCase()}`);
+  if (wahl?.look) teile.push(`light: ${en(wahl.look)}`);
 
   const refs = refsText(wahl?.refs);
   if (refs) teile.push(refs);
 
   const art = artVon(wahl);
   const pose = poseVon(wahl);
-  if (art) teile.push(`action: ${art.label.toLowerCase()}`);
+  if (art) teile.push(`action: ${en(art.label)}`);
   if (wahl?.werkzeug && art?.werkzeuge) {
-    teile.push(`tool: ${(art[wahl.werkzeug]?.label ?? wahl.werkzeug).toLowerCase()}`);
+    teile.push(`tool: ${en(art[wahl.werkzeug]?.label ?? wahl.werkzeug)}`);
   }
+  if (wahl?.ort) teile.push(`place: ${en(wahl.ort)}`);
   if (pose) teile.push(pose.text);
   if (art && !pose) teile.push("no fixed position, the whole body stays in frame");
 
   const tiefe = tiefeSatz(wahl);
   if (tiefe) teile.push(`${tiefe[2]}, ${tiefe[3]}`);
 
-  if (wahl?.ort) teile.push(`place: ${wahl.ort.toLowerCase()}`);
-  if (wahl?.kleidung) teile.push(`clothing: ${wahl.kleidung.toLowerCase()}`);
-  if (wahl?.fesseln && wahl.fesseln !== "keine") teile.push(`restraint: ${wahl.fesseln.toLowerCase()}`);
+  if (wahl?.kleidung) teile.push(`clothing: ${en(wahl.kleidung)}`);
+  if (wahl?.fesseln && wahl.fesseln !== "keine") teile.push(`restraint: ${en(wahl.fesseln)}`);
 
   if (wahl?.fluessig && wahl.fluessig !== "kein") {
-    const menge = wahl?.menge ?? "wenig";
-    teile.push(`${wahl.fluessig.toLowerCase()} in small amount (${menge}), short strands only`);
+    const menge = en(wahl?.menge ?? "wenig");
+    teile.push(`${en(wahl.fluessig)} in small amount (${menge}), short strands only`);
   }
 
   if (wahl?.quelle !== null && wahl?.quelle !== undefined && QUELLEN[wahl.quelle]) {
-    teile.push(`camera held by: ${QUELLEN[wahl.quelle].toLowerCase()}`);
+    teile.push(`camera held by: ${en(QUELLEN[wahl.quelle])}`);
   }
   if (wahl?.kamera && CAMS[wahl.kamera]) teile.push(`camera: ${CAMS[wahl.kamera].winkel}`);
-  if (wahl?.position) teile.push(`his position: ${wahl.position.toLowerCase()}`);
-  if (wahl?.neben) teile.push(`his free hand: ${wahl.neben.toLowerCase()}`);
+  if (wahl?.position) teile.push(`his position: ${en(wahl.position)}`);
+  if (wahl?.neben) teile.push(`his free hand: ${en(wahl.neben)}`);
 
   if (wahl?.aufnahme && wahl.aufnahme !== "normal") {
     if (wahl.aufnahme === "erwischt") {
       teile.push("secretly photographed, caught in the moment, she just noticed the phone");
-      if (wahl?.ausdruck) teile.push(`her expression: ${wahl.ausdruck}`);
+      if (wahl?.ausdruck) teile.push(`her expression: ${en(wahl.ausdruck)}`);
     } else {
       teile.push("secretly photographed, off-centre framing, slightly tilted, mild noise");
     }
   }
 
-  if (wahl?.focus) teile.push(`sharp focus on: ${wahl.focus.toLowerCase()}, the rest slightly softer`);
+  if (wahl?.focus) teile.push(`sharp focus on: ${en(wahl.focus)}, the rest slightly softer`);
   if (wahl?.zusatz) teile.push(wahl.zusatz.trim());
   if (wahl?.prompt) teile.push(wahl.prompt.trim());
 

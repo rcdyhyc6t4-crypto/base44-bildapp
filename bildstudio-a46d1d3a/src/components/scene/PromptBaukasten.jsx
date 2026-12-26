@@ -9,7 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v16";
+const SPEICHER = "baukasten_wahl_v19";
 
 function schreibe(el, wert) {
   if (!el) return;
@@ -31,7 +31,7 @@ function lade() {
   }
 }
 
-export default function PromptBaukasten() {
+export default function PromptBaukasten({ onClose }) {
   const [wahl, setWahl] = useState(lade);
   const [offen, setOffen] = useState(true);
   const [prompt, setPrompt] = useState("");
@@ -186,7 +186,7 @@ export default function PromptBaukasten() {
                   bei={waehleStellung} />
               ) : (
                 <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                  Für diesen Ort gibt es bei dieser Handlung keine Haltung.
+                  An dieser Position gibt es für diese Handlung keine Haltung.
                 </p>
               )}
             </Feld>
@@ -314,6 +314,12 @@ export default function PromptBaukasten() {
           className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100">
           <RotateCcw size={16} /> Zurücksetzen
         </button>
+        {onClose && (
+          <button type="button" onClick={onClose}
+            className="ml-auto text-sm text-neutral-500 hover:text-neutral-800">
+            schließen
+          </button>
+        )}
       </div>
 
       <label className="flex flex-col gap-1">

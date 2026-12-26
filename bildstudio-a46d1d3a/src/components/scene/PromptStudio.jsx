@@ -18,8 +18,8 @@ import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
-// Der Prompt geht so raus, wie er im Feld steht. Personen werden nie vorausgewählt:
-// Frau und Mann stehen getrennt, je eine wird angetippt.
+// Personen werden nie vorausgewählt: Frau und Mann stehen getrennt, je eine wird angetippt.
+// Die Person wird gewählt, nicht ihre Referenz: welche Bilder mitgehen, entscheidet die Bildliste.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
@@ -33,7 +33,7 @@ export default function PromptStudio() {
   const [checking, setChecking] = useState(false);
   const [personAssets, setPersonAssets] = useState([]);
   const [excluded, setExcluded] = useState([]);
-  // Der Baukasten steht oben und ist beim Öffnen schon aufgeklappt.
+  const [bilder, setBilder] = useState({});
   const [builder, setBuilder] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,7 +47,6 @@ export default function PromptStudio() {
   const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
   const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-  // Der Prompt bestimmt, wie viele Personen nötig sind.
   const needed = prompt.trim() ? personsNeeded(prompt) : null;
   const brauchtIhn = needed?.count === 2;
   const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
@@ -56,7 +55,28 @@ export default function PromptStudio() {
     ? [!hatSie ? "sie" : "", brauchtIhn && !hatIhn ? "ihn" : ""].filter(Boolean)
     : [];
 
-  // Antippen wählt, erneutes Antippen hebt auf. Je Geschlecht bleibt genau eine Person.
+  // Vorschaubild je Person, damit die Auswahl ohne Namen funktioniert.
+  useEffect(() => {
+    let active = true;
+    const paare = sets
+      .map((set) => ({ setId: set.id, assetId: (set.asset_ids ?? []).filter(Boolean)[0] }))
+      .filter((entry) => entry.assetId);
+    if (!paare.length) {
+      setBilder({});
+      return () => { active = false; };
+    }
+    Promise.all(paare.map(({ setId, assetId }) => base44.entities.ImageAsset.get(assetId)
+      .then((asset) => [setId, asset.thumbnail_url || asset.file_url])
+      .catch(() => null)))
+      .then((list) => {
+        if (!active) return;
+        const map = {};
+        list.filter(Boolean).forEach(([setId, url]) => { if (url) map[setId] = url; });
+        setBilder(map);
+      });
+    return () => { active = false; };
+  }, [sets]);
+
   const waehle = (istEr, id) => {
     setPersonIds((current) => {
       const gleiche = sets
@@ -87,7 +107,7 @@ export default function PromptStudio() {
     }));
   }, [needed?.count, sets]);
 
-  // Die Bilder der gewählten Personen, damit jedes einzeln wählbar ist.
+  // Alle Bilder der gewählten Personen, nichts wird automatisch abgewählt.
   useEffect(() => {
     let active = true;
     const wanted = personIds.flatMap((id) => (sets.find((row) => row.id === id)?.asset_ids ?? [])
@@ -103,11 +123,7 @@ export default function PromptStudio() {
       .catch(() => null)))
       .then((list) => {
         if (!active) return;
-        const loaded = list.filter(Boolean);
-        setPersonAssets(loaded);
-        setExcluded(loaded
-          .filter((asset) => loaded.find((entry) => entry.setId === asset.setId)?.id !== asset.id)
-          .map((asset) => asset.id));
+        setPersonAssets(list.filter(Boolean));
       });
     return () => { active = false; };
   }, [personIds, sets]);
@@ -173,7 +189,6 @@ export default function PromptStudio() {
         .then((check) => { if (check && !check.error) setResult((current) => (current ? { ...current, ...check } : current)); })
         .catch(() => {})
         .finally(() => setChecking(false));
-      // Einmal je Prompt: das Ergebnis wandert von selbst in die Bibliothek.
       if (!saved) {
         await base44.entities.PromptSnippet.create({
           title: (finalPrompt.split("\n")[0] || "Prompt").slice(0, 60),
@@ -223,7 +238,7 @@ export default function PromptStudio() {
             </div>
             <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
 
-            {/* 2. Personen: nichts vorausgewählt, je Geschlecht eine */}
+            {/* 2. Personen: Bildkacheln, nichts vorausgewählt, je Geschlecht eine */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               {!needed && <p className="rounded-lg border bg-secondary/40 px-2.5 py-1.5 text-[12px] text-muted-foreground">Der Prompt bestimmt, wer gebraucht wird. Bau oder schreib ihn oben.</p>}
@@ -235,20 +250,18 @@ export default function PromptStudio() {
               )}
 
               {needed && (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <div>
                     <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {frauen.map((set) => (
-                        <Button
+                        <Kachel
                           key={set.id}
-                          type="button"
-                          size="sm"
-                          variant={personIds.includes(set.id) ? "secondary" : "outline"}
-                          onClick={() => waehle(false, set.id)}
-                        >
-                          {set.name}
-                        </Button>
+                          set={set}
+                          bild={bilder[set.id]}
+                          aktiv={personIds.includes(set.id)}
+                          bei={() => waehle(false, set.id)}
+                        />
                       ))}
                       {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
                     </div>
@@ -259,15 +272,13 @@ export default function PromptStudio() {
                       <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? "" : " · fehlt"}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {maenner.map((set) => (
-                          <Button
+                          <Kachel
                             key={set.id}
-                            type="button"
-                            size="sm"
-                            variant={personIds.includes(set.id) ? "secondary" : "outline"}
-                            onClick={() => waehle(true, set.id)}
-                          >
-                            {set.name}
-                          </Button>
+                            set={set}
+                            bild={bilder[set.id]}
+                            aktiv={personIds.includes(set.id)}
+                            bei={() => waehle(true, set.id)}
+                          />
                         ))}
                         {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
                       </div>
@@ -331,5 +342,29 @@ export default function PromptStudio() {
         <SaveSnippetDialog text={prompt.trim()} negative={negative} model={model} onClose={() => setSaving(false)} />
       )}
     </div>
+  );
+}
+
+function Kachel({ set, bild, aktiv, bei }) {
+  return (
+    <button
+      type="button"
+      onClick={bei}
+      title={set.name}
+      className={`relative h-16 w-14 overflow-hidden rounded-lg border-2 ${aktiv ? "border-primary" : "border-border"}`}
+    >
+      {bild ? (
+        <img src={bild} alt={set.name} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
+          {set.name.slice(0, 2)}
+        </span>
+      )}
+      {aktiv && (
+        <span className="absolute inset-x-0 bottom-0 bg-primary py-0.5 text-center text-[10px] text-primary-foreground">
+          gewählt
+        </span>
+      )}
+    </button>
   );
 }
