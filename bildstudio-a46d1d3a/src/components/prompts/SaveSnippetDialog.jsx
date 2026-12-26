@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
-export default function SaveSnippetDialog({ text, model, onClose }) {
+// Nimmt Positiv und Negativ getrennt: der Negativ-Teil wird mitgespeichert,
+// sonst wäre ein gespeicherter Prompt unvollständig.
+export default function SaveSnippetDialog({ text = "", negative = "", model, onClose }) {
   const [title, setTitle] = useState(text.slice(0, 48));
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,6 +21,7 @@ export default function SaveSnippetDialog({ text, model, onClose }) {
       await base44.entities.PromptSnippet.create({
         title: title.trim() || text.slice(0, 48),
         text,
+        negative: negative.trim(),
         target_model: model,
         tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
         is_favorite: false,
@@ -47,7 +50,11 @@ export default function SaveSnippetDialog({ text, model, onClose }) {
             <label htmlFor="snippet-tags" className="mb-1.5 block text-[13px] text-muted-foreground">Tags (mit Komma getrennt)</label>
             <Input id="snippet-tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="portrait, outdoor" />
           </div>
-          <p className="rounded-lg bg-secondary/60 p-3 text-[13px] text-muted-foreground">Modell: {model}</p>
+          <p className="rounded-lg bg-secondary/60 p-3 text-[13px] text-muted-foreground">
+            Modell: {model}
+            <br />
+            Negativ: {negative.trim() ? `${negative.length} Zeichen, wird mitgespeichert` : "keiner"}
+          </p>
           <Button className="h-11 w-full" disabled={busy} onClick={save}>
             {busy ? <Loader2 className="animate-spin" /> : null} Speichern
           </Button>

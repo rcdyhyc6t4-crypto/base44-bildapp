@@ -39,6 +39,9 @@ import {
 } from "@/lib/scenePageUtils";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
+// Eigener Prompt: true = der Text geht unverändert raus, ohne Prüfung und ohne Zusätze.
+const RAW_PROMPT = true;
+
 export const Route = createFileRoute("/_authed/szene")({
   head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
   component: ScenePage,
@@ -520,14 +523,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
     // Block 10: fehlt der Identitätsblock, wird er vorangestellt.
     let prompt = promptEn.trim();
-    if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) {
+    if (RAW_PROMPT) {
+      // Eigener Text: nichts einsetzen, nichts prüfen.
+    } else if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) {
       prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
       setPromptEn(prompt);
       toast("Der Identitätsblock fehlte und wurde eingesetzt.");
     }
     // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
     // Was kollidiert, wird sofort blockiert, bevor eine Anfrage rausgeht.
-    const physics = physicsCheck({ selection, scene, prompt });
+    const physics = RAW_PROMPT ? { blocked: false, problems: [] } : physicsCheck({ selection, scene, prompt });
     if (physics.blocked) {
       setError({ status: 0, error: physics.problems.join(" "), problems: physics.problems });
       return;
@@ -543,7 +548,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
     // Die gewählte Einführung ist ein Fakt und darf nicht umgeschrieben werden.
     const contact = selection.penState ? penContactOf(selection.penState, { anal: scene?.group === "anal" }) : null;
-    const checked = await checkBeforeSend({
+    const checked = RAW_PROMPT ? { prompt, problems: [] } : await checkBeforeSend({
       model: usedModel, prompt, aspect, maxChars: hardChars,
       facts: contact ? [contact.en] : [],
     });
@@ -687,7 +692,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const response = await editImage({
         data: {
           model: "firered-image-edit",
-          prompt: "face identical to reference, keep the phone photo look, do not change hair",
+          prompt: "face identical to reference, keep the photo look, do not change hair",
           base: result.image, mask: headMask(result.width, result.height), references: [reference.dataUrl],
           aspect: "auto", resolution: "1K",
         },

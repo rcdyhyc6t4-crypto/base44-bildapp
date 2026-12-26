@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Aperture, Bookmark, Clapperboard, Copy, Eye, Images, ListChecks, LogOut, Mountain, Package, Users, Wallet } from "lucide-react";
+import { Aperture, Bookmark, Clapperboard, Copy, Eye, Images, ListChecks, LogOut, Mountain, Package, Pencil, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { isPending } from "@/lib/pendingPrompt";
 import { getStatus } from "@/lib/server-fns";
 import { formatUsd, TOOLS } from "@/lib/tools";
 
-// W1: drei Abschnitte, jeder setzt seinen Modus über die Route.
 const SECTIONS = [
   { path: "/vorschau", title: "Szenen-Vorschau", icon: Eye },
   { path: "/szene", title: "Bildgenerierung", icon: Clapperboard },
@@ -21,7 +20,6 @@ const ACTIVE = { className: "bg-sidebar-accent font-semibold text-sidebar-primar
 export default function Sidebar({ onNavigate }) {
   const { logout } = useAuth();
   const { data: status } = useQuery({ queryKey: ["status"], queryFn: () => getStatus() });
-  // W4: ein ungesendeter Prompt wird vor dem Wechsel abgefragt.
   const guard = (event) => {
     if (isPending() && !window.confirm("Prompt verwerfen?")) event.preventDefault();
     else onNavigate?.();
@@ -44,6 +42,10 @@ export default function Sidebar({ onNavigate }) {
             <Icon className="h-[18px] w-[18px]" /> {title}
           </Link>
         ))}
+        {/* Normaler Verweis: die Route liegt nicht im Baum des Routers, solange sie neu ist. */}
+        <a href="/promptstudio" onClick={guard} className={ITEM}>
+          <Pencil className="h-[18px] w-[18px]" /> Prompt-Werkstatt
+        </a>
         <Link to="/bilder" onClick={onNavigate} activeProps={ACTIVE} className={ITEM}>
           <Images className="h-[18px] w-[18px]" /> Bildbibliothek
         </Link>

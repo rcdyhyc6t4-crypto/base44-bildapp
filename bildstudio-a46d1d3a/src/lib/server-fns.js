@@ -27,6 +27,9 @@ import { ANATOMY_ITEMS, LIGHTS, PUBIC_HAIR, SCENES, TOYS, allowedSources, himFra
 import { computeAvailability, riskOf, sceneAssertions, validateSceneRequest } from "@/lib/rules";
 import { physicsCheck } from "@/lib/physicsRules";
 
+// Eigener Prompt: true = der Text geht unverändert zurück, ohne Regelwerk und ohne Modell.
+const RAW_PROMPT = true;
+
 const Source = z.union([
   z.object({ dataUrl: z.string().max(9_000_000).regex(/^data:image\/(jpeg|png);base64,/) }),
   z.object({ imageId: z.string().max(64) }),
@@ -162,6 +165,22 @@ export const checkPrompts = createServerFn({ method: "POST" })
     if (!VENICE_EDIT_MODELS[data.model]) return { status: 400, error: "Unbekanntes Modell." };
     const info = await readEditModelInfo(data.model);
     const limit = info.promptCharacterLimit ?? 1500;
+    // RAW_PROMPT: nichts umbauen, nur Positiv und Negativ trennen.
+    if (RAW_PROMPT) {
+      const items = data.prompts.map((raw) => {
+        const split = splitParts(raw);
+        return {
+          prompt: split.positive.trim(),
+          problems: [],
+          needsTwoPersons: personsNeeded(split.positive).count === 2,
+          negative: split.negative,
+          toys: [],
+          title: "",
+          aspect: data.aspect,
+        };
+      });
+      return { items, limit, hard: hardLimit(limit) };
+    }
     const service = context.getBase44().asServiceRole;
     // Die Spielzeugbilder einmal laden: sonst kostet jeder Prompt einen eigenen Aufruf.
     const knownToys = (await service.entities.ImageAsset.filter({ kind: "toy" }, { limit: 200 }).catch(() => null))?.items ?? [];
@@ -659,6 +678,7 @@ export const runScene = createServerFn({ method: "POST" })
     aspect: z.string().max(10),
     resolution: z.enum(["1K", "2K", "4K"]),
     mask: Picture.nullish(),
+    rawPrompt: z.boolean().default(true),
     ...SelectionInput,
     ...SlotInput,
   }))
@@ -672,10 +692,9 @@ export const runScene = createServerFn({ method: "POST" })
     // Section 7: the same rules as the page, answered with 409.
     // Block 12: Reihenfolge Modell → Szene → hidden-Maps → Referenzen → Promptlänge,
     // gesammelt in einer Antwort.
-    const problems = validateSceneRequest({ scene, scenes, selection: data, prompt: data.prompt });
-    // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
-    // Das ist verbindlich, auch wenn eine andere Fassung des Prompts ankommt.
-    problems.push(...physicsCheck({ selection: data, scene, prompt: data.prompt }).problems);
+    // rawPrompt: der eigene Text geht unverändert raus, ohne Textprüfung.
+    const problems = validateSceneRequest({ scene, scenes, selection: data, ...(data.rawPrompt ? {} : { prompt: data.prompt }) });
+    if (!data.rawPrompt) problems.push(...physicsCheck({ selection: data, scene, prompt: data.prompt }).problems);
     const info = await readEditModelInfo(data.model);
     const hard = hardLimit(info.promptCharacterLimit);
     const tooLong = data.prompt.length > hard;
