@@ -12,12 +12,23 @@ import {
   leereWahl, plan, startTiefe, uebersicht,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl";
+const SPEICHER = "baukasten_wahl_v2";
 
 const laden = () => {
   try {
     const roh = localStorage.getItem(SPEICHER);
-    return roh ? { ...leereWahl("vag"), ...JSON.parse(roh) } : leereWahl("vag");
+    if (!roh) return leereWahl("vag");
+    const gespeichert = JSON.parse(roh);
+    const start = leereWahl(ART[gespeichert.art] ? gespeichert.art : "vag");
+    const werkzeug = ART[start.art].werkzeuge.some((eintrag) => eintrag.id === gespeichert.werkzeug)
+      ? gespeichert.werkzeug
+      : start.werkzeug;
+    const pose = ART[start.art].poses.some((eintrag) => eintrag.id === gespeichert.pose)
+      ? gespeichert.pose
+      : start.pose;
+    const stufen = ART[start.art].werkzeuge.find((eintrag) => eintrag.id === werkzeug)?.depths ?? [];
+    const tiefe = stufen.some((stufe) => stufe[1] === gespeichert.tiefe) ? gespeichert.tiefe : start.tiefe;
+    return { ...start, ...gespeichert, art: start.art, werkzeug, pose, tiefe };
   } catch {
     return leereWahl("vag");
   }
@@ -173,7 +184,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
         )}
       </Feld>
 
-      <Feld nummer="8" titel="Wer ist im Bild" hilfe="Nur eine Person, oder sie und er. Bei „nur sie" fallen Handlungen weg, die seinen Körper brauchen.">
+      <Feld nummer="8" titel="Wer ist im Bild" hilfe={"Nur eine Person, oder sie und er. Bei „nur sie“ fallen Handlungen weg, die seinen Körper brauchen."}>
         <Wahl value={state.refs} onChange={refsWechsel}>
           {p.refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.label}</option>)}
         </Wahl>
