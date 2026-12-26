@@ -1,10 +1,11 @@
 // promptBaukasten.js
 import {
   ART, ART_ORDER, BLOECKE, CAMS, EN, FOCUS, GRENZE, LEER, LOOKS, NEG_MAX,
-  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGREF, ORTE, POV_ACHSEN, TIE,
-  QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, THIRD_CAMERAS,
-  KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE, MENGE,
-  NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN, SCHAERFE, STELLUNGEN, ZWEI_MANN,
+  NEGFLUID, NEGHEIMLICH, NEGERWISCHT, NEGPOV, NEGREF, ORTE, POV_ACHSEN,
+  TIE, STUHL, QUELLEN, REFS, SELF_CAMERAS, SOURCE_CAMERAS, THIRD_CAMERAS,
+  KLEIDUNG, FESSELN, FESSELN_OHNE_HALT, FLUESSIG, FLUESSIG_OHNE_SIE,
+  FLUESSIG_OHNE_VULVA, MENGE, NEBEN, AUFNAHME, AUSDRUCK, POSITIONEN,
+  SCHAERFE, STELLUNGEN, ZWEI_MANN,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -21,12 +22,12 @@ const ART_SAFE = new Proxy(ART, {
 export { ART_SAFE as ART };
 
 const HANDFESSELN = [
-  "Hände über dem Kopf",
-  "Hände ans Bett",
-  "Hände auf dem Rücken",
-  "an den Stuhl",
-  "gespreizt",
+  "Hände über dem Kopf", "Hände festgebunden", "Hände auf dem Rücken",
+  "an den Stuhl", "gespreizt",
 ];
+
+// Handlungen ohne sichtbare Vulva: kein Squirt.
+const OHNE_VULVA = ["oral", "hand", "brueste", "schenkel"];
 
 function en(wert) {
   if (!wert) return "";
@@ -77,9 +78,7 @@ export function aktionenFuer(wahl) {
   if (r === null || r === undefined) return alle;
   if (r === 2) return ["zwei_maenner"];
   if (r === 3) return ["anal_ihn"];
-  if (r === 0 || r === 4) {
-    return alle.filter((id) => !["anal_ihn", "reiten", "stehen_bett", "zwei_maenner"].includes(id));
-  }
+  if (r === 0 || r === 4) return ["solo", "fingern", "dildo", "lecken"];
   return alle.filter((id) => id !== "zwei_maenner");
 }
 
@@ -102,7 +101,12 @@ export function posesFuer(wahl) {
 export function orteFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return ORTE;
-  const moeglich = new Set(allePosen(art).flatMap((p) => p.orte ?? []));
+  const posen = art.werkzeuge
+    ? wahl.werkzeug
+      ? art[wahl.werkzeug]?.stellungen ?? []
+      : allePosen(art)
+    : art.stellungen ?? [];
+  const moeglich = new Set(posen.flatMap((p) => p.orte ?? []));
   return ORTE.filter((o) => moeglich.has(o));
 }
 
@@ -120,12 +124,17 @@ export function kleidungFuer() {
 }
 
 export function fesselnFuer(wahl) {
-  if (wahl?.ort && TIE.includes(wahl.ort)) return FESSELN;
-  return FESSELN_OHNE_HALT;
+  const ohneHalt = !wahl?.ort || !TIE.includes(wahl.ort);
+  const basis = ohneHalt ? FESSELN_OHNE_HALT : FESSELN;
+  if (wahl?.ort && !STUHL.includes(wahl.ort)) {
+    return basis.filter((f) => f !== "an den Stuhl");
+  }
+  return basis;
 }
 
 export function fluessigFuer(wahl) {
   if (wahl?.refs === 3) return FLUESSIG_OHNE_SIE;
+  if (wahl?.art && OHNE_VULVA.includes(wahl.art)) return FLUESSIG_OHNE_VULVA;
   return FLUESSIG;
 }
 
@@ -211,11 +220,11 @@ export function uebersicht(wahl) {
 
 function refsText(refs) {
   switch (refs) {
-    case 0: return "exactly one person visible, handheld camera from just outside the frame";
-    case 1: return "a woman and a man, both fully visible";
-    case 2: return "a woman and two men, all three fully visible";
-    case 3: return "exactly one person visible, handheld camera from just outside the frame";
-    case 4: return "exactly one person visible, handheld camera from just outside the frame";
+    case 0: return "exactly one woman in frame, nobody else visible";
+    case 1: return "one woman and one man, both fully visible";
+    case 2: return "one woman and two men, all three fully visible";
+    case 3: return "exactly one man in frame, nobody else visible";
+    case 4: return "exactly one woman in frame, nobody else visible";
     default: return "";
   }
 }
@@ -239,7 +248,7 @@ export function buildPrompt(wahl) {
   if (art && !pose) teile.push("no fixed position, the whole body stays in frame");
 
   const tiefe = tiefeSatz(wahl);
-  if (tiefe) teile.push(`${tiefe[2]}, ${tiefe[3]}`);
+  if (tiefe) teile.push(`depth: ${tiefe[2]}. ${tiefe[3]}`);
 
   if (wahl?.kleidung) teile.push(`clothing: ${en(wahl.kleidung)}`);
   if (wahl?.fesseln && wahl.fesseln !== "keine") teile.push(`restraint: ${en(wahl.fesseln)}`);
@@ -266,11 +275,15 @@ export function buildPrompt(wahl) {
   }
 
   if (wahl?.focus) teile.push(`sharp focus on: ${en(wahl.focus)}, the rest slightly softer`);
+
+  if (tiefe) teile.push(`critical geometry, do not change: ${tiefe[2]}`);
+
   if (wahl?.zusatz) teile.push(wahl.zusatz.trim());
   if (wahl?.prompt) teile.push(wahl.prompt.trim());
 
   const text = teile.filter(Boolean).join(". ").replace(/\.\./g, ".");
-  return text.length > GRENZE ? text.slice(0, GRENZE).trimEnd() : text;
+  const kurzText = text.length > GRENZE ? text.slice(0, GRENZE).trimEnd() : text;
+  return kurzText.endsWith(".") ? kurzText : kurzText.replace(/[,.]?\s*$/, "") + ".";
 }
 
 export function buildNegative(wahl) {
@@ -283,6 +296,8 @@ export function buildNegative(wahl) {
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
   if (pose?.neg) teile.push(...pose.neg);
   if (tiefe?.[4]) teile.push(tiefe[4]);
+
+  if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
 
   if (wahl?.fluessig && wahl.fluessig !== "kein") teile.push(...NEGFLUID);
   if (wahl?.aufnahme && wahl.aufnahme !== "normal") {

@@ -12,14 +12,13 @@ import OptionSelect from "@/components/studio/OptionSelect";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
-import { personsNeeded } from "@/lib/contactRules";
 import { imageSize } from "@/lib/editorUtils";
 import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
-// Personen werden nie vorausgewählt: Frau und Mann stehen getrennt, je eine wird angetippt.
-// Die Person wird gewählt, nicht ihre Referenz: welche Bilder mitgehen, entscheidet die Bildliste.
+// Wer gebraucht wird, steht im Prompt. Die Person wird gewählt, nicht ihre Referenz:
+// welche Bilder mitgehen, entscheidet allein die Bildliste.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
@@ -47,15 +46,18 @@ export default function PromptStudio() {
   const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
   const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-  const needed = prompt.trim() ? personsNeeded(prompt) : null;
-  const brauchtIhn = needed?.count === 2;
+  // Wer im Bild ist, steht im Prompt. Ein Mann verlangt das Wort man oder men.
+  const brauchtSie = /\bwoman\b|\bwomen\b/i.test(prompt);
+  const brauchtIhn = /\bman\b|\bmen\b/i.test(prompt);
+  const needed = brauchtSie || brauchtIhn;
   const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
   const hatIhn = personIds.some((id) => sets.find((set) => set.id === id)?.kind === "him");
-  const missing = needed
-    ? [!hatSie ? "sie" : "", brauchtIhn && !hatIhn ? "ihn" : ""].filter(Boolean)
-    : [];
+  const missing = [
+    brauchtSie && !hatSie ? "sie" : "",
+    brauchtIhn && !hatIhn ? "ihn" : "",
+  ].filter(Boolean);
 
-  // Vorschaubild je Person, damit die Auswahl ohne Namen funktioniert.
+  // Vorschaubild je Person.
   useEffect(() => {
     let active = true;
     const paare = sets
@@ -88,7 +90,7 @@ export default function PromptStudio() {
   };
 
   const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
-    if (builtPrompt) {
+    if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
       setError(null);
@@ -99,15 +101,15 @@ export default function PromptStudio() {
 
   // Was der Prompt nicht mehr braucht, fällt aus der Auswahl.
   useEffect(() => {
-    if (!needed) return;
     setPersonIds((current) => current.filter((id) => {
       const set = sets.find((row) => row.id === id);
       if (!set) return false;
-      return set.kind === "him" ? needed.count === 2 : true;
+      if (set.kind === "him") return brauchtIhn;
+      return brauchtSie || !needed;
     }));
-  }, [needed?.count, sets]);
+  }, [brauchtSie, brauchtIhn, needed, sets]);
 
-  // Alle Bilder der gewählten Personen, nichts wird automatisch abgewählt.
+  // Alle Bilder der gewählten Personen. Nichts wird automatisch abgewählt.
   useEffect(() => {
     let active = true;
     const wanted = personIds.flatMap((id) => (sets.find((row) => row.id === id)?.asset_ids ?? [])
@@ -151,7 +153,7 @@ export default function PromptStudio() {
     }
     let active = true;
     estimateRun({ data: { model, resolution, images: plannedImages } })
-      .then((result) => { if (active) setCost(result?.error ? null : { ...result, images: plannedImages }); })
+      .then((res) => { if (active) setCost(res?.error ? null : { ...res, images: plannedImages }); })
       .catch(() => { if (active) setCost(null); });
     return () => { active = false; };
   }, [model, resolution, plannedImages]);
@@ -212,7 +214,6 @@ export default function PromptStudio() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
         <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
           <div className="flex-1 space-y-4 pb-4">
-            {/* 1. Bauen */}
             <div>
               <Button
                 type="button"
@@ -223,7 +224,11 @@ export default function PromptStudio() {
                 <Pencil />
                 {builder ? "Baukasten schließen" : "Prompt bauen"}
               </Button>
-              {builder && <div className="mt-2"><PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} /></div>}
+              {builder && (
+                <div className="mt-2">
+                  <PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} />
+                </div>
+              )}
             </div>
 
             <div>
@@ -238,47 +243,42 @@ export default function PromptStudio() {
             </div>
             <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
 
-            {/* 2. Personen: Bildkacheln, nichts vorausgewählt, je Geschlecht eine */}
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               {!needed && <p className="rounded-lg border bg-secondary/40 px-2.5 py-1.5 text-[12px] text-muted-foreground">Der Prompt bestimmt, wer gebraucht wird. Bau oder schreib ihn oben.</p>}
               {needed && (
                 <p className={`mb-2 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
-                  {brauchtIhn ? "Dieser Prompt zeigt zwei Personen: eine Frau und einen Mann." : "Dieser Prompt zeigt eine Person: eine Frau."}
+                  {brauchtSie && brauchtIhn
+                    ? "Dieser Prompt zeigt eine Frau und einen Mann."
+                    : brauchtIhn
+                      ? "Dieser Prompt zeigt einen Mann."
+                      : "Dieser Prompt zeigt eine Frau."}
                   {missing.length ? ` Es fehlt noch: ${missing.join(" und ")}.` : " Auswahl vollständig."}
                 </p>
               )}
 
               {needed && (
                 <div className="space-y-3">
-                  <div>
-                    <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {frauen.map((set) => (
-                        <Kachel
-                          key={set.id}
-                          set={set}
-                          bild={bilder[set.id]}
-                          aktiv={personIds.includes(set.id)}
-                          bei={() => waehle(false, set.id)}
-                        />
-                      ))}
-                      {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
+                  {brauchtSie && (
+                    <div>
+                      <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {frauen.map((set) => (
+                          <Kachel key={set.id} set={set} bild={bilder[set.id]}
+                            aktiv={personIds.includes(set.id)} bei={() => waehle(false, set.id)} />
+                        ))}
+                        {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {brauchtIhn && (
                     <div>
                       <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? "" : " · fehlt"}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {maenner.map((set) => (
-                          <Kachel
-                            key={set.id}
-                            set={set}
-                            bild={bilder[set.id]}
-                            aktiv={personIds.includes(set.id)}
-                            bei={() => waehle(true, set.id)}
-                          />
+                          <Kachel key={set.id} set={set} bild={bilder[set.id]}
+                            aktiv={personIds.includes(set.id)} bei={() => waehle(true, set.id)} />
                         ))}
                         {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
                       </div>
@@ -290,7 +290,6 @@ export default function PromptStudio() {
 
             {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
 
-            {/* 3. Speichern */}
             <Button
               type="button"
               size="sm"
@@ -302,7 +301,6 @@ export default function PromptStudio() {
               <BookmarkPlus /> In Bibliothek speichern
             </Button>
 
-            {/* 4. Modell und Auflösung */}
             <div className="grid grid-cols-2 gap-2 md:gap-3">
               <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
@@ -312,8 +310,8 @@ export default function PromptStudio() {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
-            {!personIds.length && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Person.</p>}
             {!prompt.trim() && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
+            {missing.length > 0 && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(" und ")}.</p>}
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
             {cost && (
               <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">

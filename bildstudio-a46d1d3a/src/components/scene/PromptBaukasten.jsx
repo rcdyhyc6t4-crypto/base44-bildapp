@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 
 import {
@@ -9,17 +9,7 @@ import {
   werkzeugeFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v19";
-
-function schreibe(el, wert) {
-  if (!el) return;
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLTextAreaElement.prototype,
-    "value"
-  ).set;
-  setter.call(el, wert);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-}
+const SPEICHER = "baukasten_wahl_v20";
 
 function lade() {
   try {
@@ -31,13 +21,9 @@ function lade() {
   }
 }
 
-export default function PromptBaukasten({ onClose }) {
+export default function PromptBaukasten({ onTake, onClose }) {
   const [wahl, setWahl] = useState(lade);
   const [offen, setOffen] = useState(true);
-  const [prompt, setPrompt] = useState("");
-  const [negativ, setNegativ] = useState("");
-  const promptRef = useRef(null);
-  const negativRef = useRef(null);
 
   useEffect(() => {
     localStorage.setItem(SPEICHER, JSON.stringify(wahl));
@@ -45,7 +31,7 @@ export default function PromptBaukasten({ onClose }) {
 
   const aktionen = useMemo(() => aktionenFuer(wahl), [wahl.refs]);
   const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl.art]);
-  const orte = useMemo(() => orteFuer(wahl), [wahl.art]);
+  const orte = useMemo(() => orteFuer(wahl), [wahl.art, wahl.werkzeug]);
   const stellungen = useMemo(
     () => posesFuer(wahl),
     [wahl.art, wahl.werkzeug, wahl.ort]
@@ -78,9 +64,11 @@ export default function PromptBaukasten({ onClose }) {
   }
 
   function waehleWerkzeug(id) {
-    const probe = { ...wahl, werkzeug: id || null, stellung: null, kamera: null, tiefe: null };
-    const erste = posesFuer(probe)[0]?.id ?? null;
-    setWahl({ ...probe, stellung: erste, tiefe: startTiefe({ ...probe, stellung: erste }) });
+    const probe = { ...wahl, werkzeug: id || null, ort: null, stellung: null, kamera: null, tiefe: null };
+    const ort = orteFuer(probe)[0] ?? null;
+    const probe2 = { ...probe, ort };
+    const pose = posesFuer(probe2)[0]?.id ?? null;
+    setWahl({ ...probe2, stellung: pose, tiefe: startTiefe({ ...probe2, stellung: pose }) });
   }
 
   function waehleOrt(id) {
@@ -106,38 +94,20 @@ export default function PromptBaukasten({ onClose }) {
     setWahl({ ...frisch, refs: neu, quelle: wahl.quelle });
   }
 
-  function spiegele(wert, art) {
-    document.querySelectorAll("textarea").forEach((el) => {
-      if (el === promptRef.current || el === negativRef.current) return;
-      const ph = el.getAttribute("placeholder") || "";
-      const passt =
-        art === "prompt" ? ph.startsWith("Prompt hier") : ph.startsWith("Was nicht");
-      if (passt) schreibe(el, wert);
-    });
-  }
-
   function bauen() {
     const p = buildPrompt(wahl);
     const n = buildNegative(wahl);
-    setPrompt(p);
-    setNegativ(n);
-    spiegele(p, "prompt");
-    spiegele(n, "negativ");
-    promptRef.current?.focus();
+    if (onTake) onTake({ prompt: p, negative: n });
   }
 
   function nurNegativ() {
     const n = buildNegative(wahl);
-    setNegativ(n);
-    spiegele(n, "negativ");
+    if (onTake) onTake({ prompt: "", negative: n });
   }
 
   function zuruecksetzen() {
     setWahl(leereWahl());
-    setPrompt("");
-    setNegativ("");
-    spiegele("", "prompt");
-    spiegele("", "negativ");
+    if (onTake) onTake({ prompt: "", negative: "" });
   }
 
   const zeilen = useMemo(() => uebersicht(wahl), [wahl]);
@@ -321,33 +291,6 @@ export default function PromptBaukasten({ onClose }) {
           </button>
         )}
       </div>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-neutral-700">Prompt</span>
-        <textarea
-          ref={promptRef}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          rows={8}
-          placeholder="Prompt hier schreiben oder oben bauen"
-          className="w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm text-neutral-900"
-        />
-      </label>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-neutral-700">Negativ-Prompt</span>
-        <textarea
-          ref={negativRef}
-          value={negativ}
-          onChange={(e) => setNegativ(e.target.value)}
-          rows={4}
-          placeholder="Was nicht ins Bild soll, z. B. keine Schrift, keine fremden Personen"
-          className="w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm text-neutral-700"
-        />
-        <span className="text-[11px] text-neutral-500">
-          Wird beim Senden als „Negative: …“ angehängt.
-        </span>
-      </label>
     </div>
   );
 }
