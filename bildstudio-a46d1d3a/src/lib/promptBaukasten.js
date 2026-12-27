@@ -1,11 +1,11 @@
 // promptBaukasten.js
 import {
-  ART, ART_ORDER, ANSCHNITT, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
+  ART, ANSCHNITT, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
   FERN_CAMERAS, FESSELN, FLUESSIG, GESICHT, GRENZE, HAENDE, HANDFESSELN, KAMERA_MAP,
-  KLEIDUNG, LEER, LOOKS, NAH_CAMS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
+  KLEIDUNG, KOERPER, LEER, LOOKS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
   NEGFLUID, NEGHEIMLICH, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN,
   QUELLEN, SELF_CAMERAS, SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS,
-  WEIT_FERN, WINKEL,
+  WEIT_FERN, WINKEL, ART_ORDER,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -31,22 +31,21 @@ const MIT_PENIS = [
   "stehen_bett", "zwei_maenner",
 ];
 const MIT_TOY = ["dildo", "solo"];
-const FESSEL_HAENDE = ["Hände über dem Kopf", "Hände auf dem Rücken", "ans Bett", "an den Stuhl"];
+
+// Der Sperrtext hängt am Werkzeug, nicht an der Handlung.
+const LOCK = {
+  penis: "Von oben liegt sein Körper davor, die Eichel ist nicht zu sehen.",
+  finger: "Von oben liegt die Hand im Weg, die Fingerkuppe ist nicht zu sehen.",
+  dildo: "Von oben liegt der Körper davor, die Toy-Spitze ist nicht zu sehen.",
+  zunge: "Von oben liegt der Kopf im Weg, die Zungenspitze ist nicht zu sehen.",
+  hand: "Von oben liegt sein Bauch davor, die Faust ist nicht zu sehen.",
+  brust: "Von oben liegt sein Bauch davor, der Schaft ist nicht zu sehen.",
+  schenkel: "Von oben liegen ihre Schenkel davor, der Schaft ist nicht zu sehen.",
+};
 
 function en(wert) {
   if (!wert) return "";
   return EN[wert] ?? String(wert).toLowerCase();
-}
-
-// Schneidet an der letzten Wortgrenze und schließt sauber ab.
-function schneide(text, max, ende) {
-  const t = String(text ?? "");
-  if (t.length <= max) return t;
-  let kurz = t.slice(0, max);
-  const luecke = kurz.lastIndexOf(" ");
-  if (luecke > 0) kurz = kurz.slice(0, luecke);
-  kurz = kurz.replace(/[,;:.\s]+$/, "");
-  return kurz + ende;
 }
 
 export function leereWahl() {
@@ -65,12 +64,6 @@ function artVon(wahl) {
   return wahl.art ? ART[wahl.art] ?? null : null;
 }
 
-function allePosen(art) {
-  if (!art) return [];
-  if (art.werkzeuge) return art.werkzeuge.flatMap((w) => art[w]?.stellungen ?? []);
-  return art.stellungen ?? [];
-}
-
 function poseVon(wahl) {
   const art = artVon(wahl);
   if (!art) return null;
@@ -79,31 +72,60 @@ function poseVon(wahl) {
   return liste.find((p) => p.id === wahl.stellung) ?? null;
 }
 
-// Hält das Handy jemand anderes, kann dein Kopf im Bild sein. Hältst du es
-// selbst am Auge, nie.
+function allePosen(art) {
+  if (!art) return [];
+  if (art.werkzeuge) return art.werkzeuge.flatMap((w) => art[w]?.stellungen ?? []);
+  return art.stellungen ?? [];
+}
+
+// Hält jemand anderes das Handy, kann dein Kopf im Bild sein. Hältst du es
+// selbst, nie.
 function seinImBild(wahl) {
   return (wahl?.quelle ?? 0) !== 0;
 }
 
-// Nur weite Winkel zeigen den Raum. Alles andere ist ein Ausschnitt und darf
-// nicht behaupten, jemand sei ganz zu sehen.
-function raumWeit(wahl) {
-  return wahl?.quelle === 2 || Boolean(wahl?.kamera && WEIT_CAMS.includes(wahl.kamera));
+// Gesichtspflicht sitzt an der Stellung, nicht an der Handlung. Makro zählt
+// nicht, dort ist der Kontakt das Motiv.
+function gesichtPflicht(wahl) {
+  return Boolean(poseVon(wahl)?.gesicht) && wahl?.kamera !== "macro";
+}
+
+// Ist ein Mann im Bild? Dann gehören Körperbezug und Rasur in den Prompt.
+function mannImBild(wahl) {
+  const b = bildSatz(wahl);
+  if (!b) return false;
+  return b.sein || [1, 2, 3].includes(b.refs);
+}
+
+// Ist ihre Vulva im Bild? Dann gehört ihre Rasur dazu.
+function vulvaImBild(wahl) {
+  const b = bildSatz(wahl);
+  if (!b) return false;
+  return ["ganz", "kontakt"].includes(anschnittId(wahl)) && b.refs !== 3;
+}
+
+function koerperSatz(wahl) {
+  const mann = mannImBild(wahl);
+  const vulva = vulvaImBild(wahl);
+  if (!mann && !vulva) return "";
+  if (mann && vulva) {
+    return "bodies and skin from the references, both shaved smooth, shaft, scrotum, pubis and vulva hairless";
+  }
+  if (mann) return "body and skin from the reference, both shaved smooth, shaft, scrotum and pubis hairless";
+  return "body and skin from the reference, shaved smooth, vulva hairless";
 }
 
 function haendeBelegt(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") return true;
-  const pose = poseVon(wahl);
-  if ((pose?.haende ?? 0) >= 2) return true;
-  return Boolean(wahl?.haende && FESSEL_HAENDE.includes(wahl.haende));
+  if (wahl?.haende && HANDFESSELN.includes(wahl.haende)) return true;
+  return (poseVon(wahl)?.haende ?? 0) >= 2;
 }
 
 function tiefenListe(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
   if (wahl?.werkzeug) return art[wahl.werkzeug]?.tiefe ?? [];
-  const pose = poseVon(wahl);
-  return pose?.tiefe ?? art.tiefe ?? [];
+  return poseVon(wahl)?.tiefe ?? art.tiefe ?? [];
 }
 
 function zielVon(wahl) {
@@ -132,6 +154,23 @@ function gesichtSatz(wahl) {
 
 function anschnittId(wahl) {
   return wahl?.anschnitt ?? bildSatz(wahl)?.crop ?? "ganz";
+}
+
+function werkzeugArt(wahl) {
+  const a = wahl?.art;
+  if (["vag", "reiten", "doggy", "anal", "stehen_bett", "zwei_maenner"].includes(a)) return "penis";
+  if (a === "hand") return "hand";
+  if (a === "brueste") return "brust";
+  if (a === "schenkel") return "schenkel";
+  if (a === "lecken") return "zunge";
+  if (a === "fingern") return "finger";
+  if (a === "dildo") return "dildo";
+  if (a === "solo") return wahl?.werkzeug === "toy" ? "dildo" : "finger";
+  if (a === "anal_ihm") {
+    if (["toy", "strap"].includes(wahl?.werkzeug)) return "dildo";
+    return wahl?.werkzeug === "zunge" ? "zunge" : "finger";
+  }
+  return "penis";
 }
 
 // ---------- Stufen ----------
@@ -168,31 +207,34 @@ export function orteFuer(wahl) {
   return ORTE.filter((o) => moeglich.has(o));
 }
 
-// Was das Bild zeigen kann. Bei Anal bei ihm ist ihr Gesicht Pflicht, beim Makro
-// bleibt nur der Kontakt, bei weiten Winkeln fällt der Kontakt-Ausschnitt weg.
-// Ein eigener Ausschnitt hebt die Ausschnittsfilter auf. Hältst du das Handy
-// selbst, bleibt dein Kopf draußen und "sie und er" fällt weg.
+// Was das Bild zeigen kann. Bei Gesichtspflicht bleibt nur, was ihr Gesicht
+// trägt, bei Makro nur der Kontakt, bei weiten Winkeln fällt der Kontakt weg.
+// Ein Bild mit seinem Gesicht fällt bei Selbstaufnahme weg.
 export function bildFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
-  const kamera = wahl?.kamera;
+  const pflicht = gesichtPflicht(wahl);
   const eigener = Boolean(wahl?.anschnitt);
   return BILD.filter((b) => {
     if (art.personen && !art.personen.includes(b.refs)) return false;
-    if (art.ihrGesicht && !b.ihr) return false;
-    if (!seinImBild(wahl) && b.sein && b.ihr) return false;
+    if (b.sein && !seinImBild(wahl)) return false;
+    if (pflicht && !b.ihr) return false;
     if (eigener) return true;
-    if (kamera === "macro" && b.crop !== "kontakt") return false;
-    if (kamera && WEIT_CAMS.includes(kamera) && b.crop === "kontakt") return false;
+    if (wahl?.kamera === "macro" && b.crop !== "kontakt") return false;
+    if (wahl?.kamera && WEIT_CAMS.includes(wahl.kamera) && b.crop === "kontakt") return false;
     return true;
   });
 }
 
+// Kontakt-Ausschnitt nur, wenn kein Gesicht zu sehen ist. Sonst widerspricht
+// "no faces" dem Gesichtssatz.
 export function anschnittFuer(wahl) {
   const b = bildSatz(wahl);
+  const pflicht = gesichtPflicht(wahl);
   const eng = ["kontakt", "gesicht"];
   return ANSCHNITT.filter((a) => {
-    if (a.id === "kontakt" && b && b.crop === "kontakt") return false;
+    if (pflicht && !["ganz", "oberkoerper"].includes(a.id)) return false;
+    if (a.id === "kontakt" && b && (b.crop === "kontakt" || b.ihr)) return false;
     if (a.id === "gesicht" && b && !b.ihr) return false;
     if (wahl?.kamera === "macro" && !eng.includes(a.id)) return false;
     return true;
@@ -211,6 +253,10 @@ export function winkelFuer() {
   return WINKEL;
 }
 
+export function koerperFuer() {
+  return KOERPER;
+}
+
 export function gesichtFuer(wahl) {
   const b = bildSatz(wahl);
   if (!b || !b.ihr) return [];
@@ -221,27 +267,25 @@ export function gesichtFuer(wahl) {
   return GESICHT;
 }
 
-// Hände: bei Fesselung bleibt nur frei, sonst frei oder an ihr.
+// Hände: bei Fesselung oder zwei belegten Händen bleibt nur frei.
 export function haendeFuer(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") return ["frei"];
-  const pose = poseVon(wahl);
-  const belegt = (pose?.haende ?? 0) >= 1;
-  const ganzBelegt = (pose?.haende ?? 0) >= 2;
-  let list = HAENDE;
-  if (ganzBelegt) list = list.filter((h) => h === "frei");
-  else if (belegt) list = list.filter((h) => h !== "frei");
-  return list;
+  const belegt = poseVon(wahl)?.haende ?? 0;
+  if (belegt >= 2) return ["frei"];
+  return belegt >= 1 ? HAENDE.filter((h) => h !== "frei") : HAENDE;
 }
 
 export function quellenFuer(wahl) {
   if (wahl?.ort && OHNE_FERN.includes(wahl.ort)) return [0, 1];
-  if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 2];
+  if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 1];
   return [0, 1, 2];
 }
 
 function fernKameras(wahl) {
   const pose = poseVon(wahl);
   if (!pose) return [];
+  const roh = [...new Set((pose.axes ?? []).map((a) => KAMERA_MAP[a]).filter((a) => a && FERN_CAMERAS.includes(a)))];
+  if (roh.length) return roh;
   const weit = (pose.axes ?? []).some((a) => ["oben", "seitlich", "vorn", "hinten"].includes(a));
   return weit ? [...FERN_CAMERAS] : FERN_CAMERAS.filter((c) => !WEIT_FERN.includes(c));
 }
@@ -254,7 +298,7 @@ export function kamerasFuer(wahl) {
 
   if (q === 2) {
     let fern = fernKameras(wahl);
-    if (alle) fern = [...SOURCE_CAMERAS[2]];
+    if (alle) fern = [...FERN_CAMERAS];
     if (wahl?.tiefe === 0 && SPUERBAR.includes(wahl?.art)) {
       fern = fern.filter((a) => !VON_OBEN.includes(a));
     }
@@ -274,10 +318,11 @@ export function kamerasFuer(wahl) {
 
 export function tiefeFuer(wahl) {
   const vonOben = VON_OBEN.includes(wahl?.kamera) && SPUERBAR.includes(wahl?.art);
+  const text = LOCK[werkzeugArt(wahl)] ?? LOCK.penis;
   return tiefenListe(wahl).map((stufe, index) => ({
     index,
     label: stufe[0],
-    gesperrt: vonOben && index === 0 ? "Von oben liegt sein Körper davor, die Eichel ist nicht zu sehen." : null,
+    gesperrt: vonOben && index === 0 ? text : null,
   }));
 }
 
@@ -297,9 +342,7 @@ export function fluessigFuer(wahl) {
 }
 
 export function aufnahmeFuer(wahl) {
-  const b = bildSatz(wahl);
-  if (!b?.ihr) return ["normal", "heimlich"];
-  return AUFNAHME;
+  return bildSatz(wahl)?.ihr ? AUFNAHME : ["normal", "heimlich"];
 }
 
 export function lookFuer(wahl) {
@@ -349,7 +392,7 @@ function camText(wahl) {
 export function bereinige(wahl) {
   const w = { ...wahl };
 
-  const akt = aktionenFuer(w);
+  const akt = aktionenFuer();
   if (w.art && !akt.includes(w.art)) w.art = null;
   if (!w.art) {
     w.werkzeug = null;
@@ -403,8 +446,11 @@ export function bereinige(wahl) {
   const bilder = bildFuer(w);
   if (w.bild && !bilder.some((b) => b.id === w.bild)) w.bild = null;
   if (!w.bild) w.bild = bilder[0]?.id ?? null;
-  if (w.quelle === 2 && w.bild && w.kamera !== "macro" && !w.anschnitt) {
-    const weit = bilder.find((b) => b.crop === "ganz");
+
+  // Aus der Ferne gibt es keinen Ausschnitt, die Totale ist Pflicht.
+  if (w.quelle === 2 && w.kamera !== "macro") {
+    w.anschnitt = null;
+    const weit = bildFuer(w).find((b) => b.crop === "ganz");
     if (weit) w.bild = weit.id;
   }
 
@@ -422,6 +468,8 @@ export function bereinige(wahl) {
 
   if (w.licht && !lookFuer(w).includes(w.licht)) w.licht = null;
 
+  if (w.koerper && !KOERPER.includes(w.koerper)) w.koerper = null;
+
   if (w.winkel !== "alle") w.winkel = "passend";
 
   return w;
@@ -430,12 +478,12 @@ export function bereinige(wahl) {
 export function grund(feld, wert) {
   if (feld === "art") return "";
   if (feld === "werkzeug") return "Gehört nicht zu dieser Handlung.";
-  if (feld === "tiefe") return "Von oben liegt sein Körper davor.";
+  if (feld === "tiefe") return LOCK[werkzeugArt({ art: wert })] ?? "Von oben liegt etwas davor.";
   if (feld === "bild") return "Aus dieser Handlung und diesem Winkel nicht zeigbar.";
-  if (feld === "anschnitt") return "Dafür fehlt der Kontakt oder ihr Gesicht im Bild.";
+  if (feld === "anschnitt") return "Dafür fehlt der Kontakt, ihr Gesicht oder die Gesichtspflicht.";
   if (feld === "ort") return "An diesem Ort geht die Handlung nicht.";
   if (feld === "stellung") return "Auf dieser Fläche nicht möglich.";
-  if (feld === "haende") return "Bei Fesselung bleiben die Hände frei.";
+  if (feld === "haende") return "Bei Fesselung oder vollen Händen bleiben die Hände frei.";
   if (feld === "fesseln") return "An diesem Ort gibt es keinen Halt zum Fesseln.";
   if (feld === "quelle") return "Hier gibt es keine Ablage für die Kamera.";
   if (feld === "kamera") return "Für Haltung und Quelle gibt es den Winkel nicht.";
@@ -474,6 +522,7 @@ export function plan(wahl) {
   if (wahl?.kleidung) zeilen.push({ label: "Kleidung", wert: wahl.kleidung });
   if (wahl?.fluessigkeit) zeilen.push({ label: "Flüssigkeit", wert: wahl.fluessigkeit });
   if (wahl?.licht) zeilen.push({ label: "Licht", wert: wahl.licht });
+  if (wahl?.koerper) zeilen.push({ label: "Körperbau und Haut", wert: wahl.koerper });
   if (wahl?.zusatz) zeilen.push({ label: "Zusatz", wert: wahl.zusatz });
   return zeilen;
 }
@@ -486,28 +535,53 @@ function refsText(wahl) {
   const b = bildSatz(wahl);
   if (!b) return "";
   const eng = anschnittId(wahl) !== "ganz";
-  const weit = !eng && raumWeit(wahl);
+  const fern = wahl?.quelle === 2;
+  const duo = Boolean(artVon(wahl)?.braucht?.includes("er"));
   switch (b.refs) {
     case 0:
-    case 4:
       return "exactly one woman in frame, nobody else visible";
     case 1:
-      if (eng) return "one woman and one man";
-      return weit
-        ? "one woman and one man, both fully visible in the room"
-        : "one woman and one man, both inside the frame";
+      if (eng) return "one woman and one man, tightly framed";
+      return fern
+        ? "one woman and one man, both fully visible head to feet"
+        : "one woman and one man inside the frame";
     case 2:
-      if (eng) return "one woman and two men";
-      return weit
-        ? "one woman and two men, all three fully visible in the room"
-        : "one woman and two men, all three inside the frame";
+      if (eng) return "one woman and two men, tightly framed";
+      return fern
+        ? "one woman and two men, all three fully visible head to feet"
+        : "one woman and two men inside the frame";
     case 3:
-      return wahl?.art === "anal_ihm"
-        ? "one man in frame, the woman behind him"
-        : "exactly one man in frame, nobody else visible";
+      return "one man in frame, his head out of frame";
+    case 4:
+      return duo
+        ? "one woman in frame, of him only the pelvis and thighs at the frame border"
+        : "exactly one woman in frame, nobody else visible";
     default:
       return "";
   }
+}
+
+// Kürzt an der letzten Wortgrenze, damit nichts mitten im Wort abreißt.
+function schneide(text, max) {
+  if (text.length <= max) return text;
+  const roh = text.slice(0, max);
+  const i = roh.lastIndexOf(" ");
+  const basis = i > max * 0.6 ? roh.slice(0, i) : roh;
+  return basis.replace(/[\s,.;:]+$/, "");
+}
+
+// Kürzt an der letzten Listengrenze, damit kein halber Eintrag stehen bleibt.
+function schneideListe(text, max) {
+  if (text.length <= max) return text;
+  const roh = text.slice(0, max);
+  const i = roh.lastIndexOf(", ");
+  return (i > max * 0.5 ? roh.slice(0, i) : schneide(roh, max)).replace(/[\s,]+$/, "");
+}
+
+function schliesse(text) {
+  const t = text.trim();
+  if (!t) return "";
+  return /[.!?]$/.test(t) ? t : t.replace(/[\s,;:]+$/, "") + ".";
 }
 
 export function buildPrompt(wahl) {
@@ -522,6 +596,11 @@ export function buildPrompt(wahl) {
   const refs = refsText(wahl);
   if (refs) fest.push(refs);
 
+  // Körper aus der Vorlage, nicht aus dem Modellgedächtnis.
+  const koerper = koerperSatz(wahl);
+  if (koerper) fest.push(koerper);
+  if (wahl?.koerper) fest.push(`body: ${en(wahl.koerper)}`);
+
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   if (art) fest.push(`action: ${en(art.label)}`);
@@ -535,10 +614,10 @@ export function buildPrompt(wahl) {
   const tiefe = tiefeSatz(wahl);
   if (tiefe) fest.push(`depth: ${mitZiel(tiefe[3], wahl)}`);
 
+  const fesselWert = wahl?.haende && HANDFESSELN.includes(wahl.haende) ? wahl.haende : null;
   if (wahl?.fesseln && wahl.fesseln !== "keine") fest.push(`restraint: ${en(wahl.fesseln)}`);
-  if (wahl?.haende && wahl.haende !== "frei" && !(wahl?.fesseln && wahl.fesseln !== "keine")) {
-    fest.push(`his hand: ${en(wahl.haende)}`);
-  }
+  else if (fesselWert) fest.push(`restraint: ${en(fesselWert)}`);
+  else if (wahl?.haende && wahl.haende !== "frei") fest.push(`his hand: ${en(wahl.haende)}`);
 
   if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") {
     fest.push(`${en(wahl.fluessigkeit)}, short strands only`);
@@ -553,17 +632,15 @@ export function buildPrompt(wahl) {
   const b = bildSatz(wahl);
   const hinten = wahl?.art === "anal_ihm" && wahl?.kamera !== "macro";
   if (b) {
-    const sein = Boolean(b.sein) && seinImBild(wahl);
-    if (hinten) {
-      fest.push("her head, her hands and the contact are the subject, his backside runs to the top edge, his legs only frame the edges, his face small and soft in the background");
-      if (!sein) fest.push("his head out of frame");
-    } else {
-      if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
-      if (b.ihr && sein) fest.push("both faces inside the frame");
-      else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
-      else if (sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
-      else if (!sein && b.refs === 3) fest.push("his body only, his head out of frame");
+    if (gesichtPflicht(wahl)) {
+      fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
     }
+    if (hinten) {
+      fest.push("her head, her hands and the contact are the subject in the middle of the frame, his backside runs away towards the top edge, his legs only frame the edges");
+    }
+    if (b.sein) fest.push("both faces inside the frame");
+    else if (b.ihr && b.refs !== 0) fest.push("her face inside the frame, his head out of frame");
+    else if (b.refs === 3) fest.push("his body only, his head out of frame");
   }
 
   if (wahl?.aufnahme === "heimlich") {
@@ -587,13 +664,13 @@ export function buildPrompt(wahl) {
 
   let text = baue(weich);
   const rest = [...weich];
-  while (text.length > GRENZE && rest.length) {
+  while (text.length >= GRENZE && rest.length) {
     rest.pop();
     text = baue(rest);
   }
+  if (text.length >= GRENZE) text = schneide(text, GRENZE - 1);
 
-  text = schneide(text, GRENZE, ".");
-  return text.endsWith(".") ? text : text + ".";
+  return schliesse(text);
 }
 
 export function buildNegative(wahl) {
@@ -604,6 +681,15 @@ export function buildNegative(wahl) {
   const g = gesichtSatz(wahl);
   const crop = anschnittId(wahl);
   const teile = [...NEGREF];
+
+  // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
+  if (wahl?.negativ) teile.push(wahl.negativ.trim());
+
+  // Körper aus der Vorlage halten, Schamhaar verbieten.
+  if (mannImBild(wahl)) {
+    teile.push("no pubic hair", "no hair on shaft or scrotum", "no generic body");
+  }
+  if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
 
   if (art?.neg) teile.push(...art.neg);
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
@@ -644,8 +730,7 @@ export function buildNegative(wahl) {
     teile.push(...NEGHEIMLICH.filter((n) => !(g?.id?.startsWith("kamera") && n.includes("eye contact"))));
   }
 
-  if (wahl?.negativ) teile.push(wahl.negativ.trim());
-
-  const text = [...new Set(teile.filter(Boolean))].join(", ");
-  return schneide(text, NEG_MAX, "");
+  let text = [...new Set(teile.filter(Boolean))].join(", ");
+  if (text.length > NEG_MAX) text = schneideListe(text, NEG_MAX);
+  return text;
 }
