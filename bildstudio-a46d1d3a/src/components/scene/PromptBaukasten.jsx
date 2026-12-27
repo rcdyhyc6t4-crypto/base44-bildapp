@@ -3,13 +3,13 @@ import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 
 import {
   ART, BLOECKE, CAMS, QUELLEN,
-  aktionenFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
-  buildPrompt, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
+  aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
+  buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
   kleidungFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
-  uebersicht, werkzeugeFuer,
+  uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SCHLUESSEL = "baukasten_wahl_v28";
+const SCHLUESSEL = "baukasten_wahl_v29";
 
 function Feld({ k, children }) {
   const block = BLOECKE.find((b) => b.key === k);
@@ -24,7 +24,7 @@ function Feld({ k, children }) {
   );
 }
 
-function Auswahl({ wert, platzhalter, optionen, bei, feld, gesperrt }) {
+function Auswahl({ wert, platzhalter, optionen, bei, gesperrt }) {
   return (
     <div className="relative">
       <select
@@ -63,20 +63,22 @@ export default function PromptBaukasten({ onTake }) {
 
   const setze = (teil) => setWahl((alt) => bereinige({ ...alt, ...teil }));
 
-  const art = wahl.art ? ART[wahl.art] : null;
   const werkzeuge = werkzeugeFuer(wahl);
   const posen = posesFuer(wahl);
   const orte = orteFuer(wahl);
   const haende = haendeFuer(wahl);
+  const fesseln = fesselnFuer(wahl);
   const quellen = [0, 1, 2].filter((q) => q !== 2 || !["Dusche"].includes(wahl.ort));
   const kameras = kamerasFuer(wahl);
   const tiefen = tiefeFuer(wahl);
   const bilder = bildFuer(wahl);
+  const schnitte = anschnittFuer(wahl);
   const gesichter = gesichtFuer(wahl);
   const aufnahmen = aufnahmeFuer(wahl);
   const kleidung = kleidungFuer();
   const fluessig = fluessigFuer(wahl);
   const lichter = lookFuer(wahl);
+  const winkel = winkelFuer();
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
@@ -98,7 +100,7 @@ export default function PromptBaukasten({ onTake }) {
           <Feld k="art">
             <Auswahl wert={wahl.art ?? ""} platzhalter="Was passiert"
               optionen={aktionenFuer().map((id) => ({ wert: id, text: ART[id].label }))}
-              bei={(v) => setze({ art: v || null, werkzeug: null, ort: null, stellung: null, tiefe: null, kamera: null, bild: null, gesicht: null })} />
+              bei={(v) => setze({ art: v || null, werkzeug: null, ort: null, stellung: null, tiefe: null, kamera: null, bild: null, anschnitt: null, fesseln: null, gesicht: null })} />
           </Feld>
 
           {werkzeuge && (
@@ -129,10 +131,16 @@ export default function PromptBaukasten({ onTake }) {
             )}
           </Feld>
 
+          <Feld k="anschnitt">
+            <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="wie das Bild es vorgibt"
+              optionen={schnitte.map((a) => ({ wert: a.id, text: a.label }))}
+              bei={(v) => setze({ anschnitt: v || null, fluessigkeit: null })} />
+          </Feld>
+
           <Feld k="ort">
             <Auswahl wert={wahl.ort ?? ""} platzhalter="Wo"
               optionen={orte.map((o) => ({ wert: o, text: o }))}
-              bei={(v) => setze({ ort: v || null, stellung: null })} />
+              bei={(v) => setze({ ort: v || null, stellung: null, fesseln: null })} />
           </Feld>
 
           <Feld k="stellung">
@@ -144,7 +152,14 @@ export default function PromptBaukasten({ onTake }) {
           <Feld k="haende">
             <Auswahl wert={wahl.haende ?? ""} platzhalter="frei"
               optionen={haende.map((h) => ({ wert: h, text: h }))}
+              gesperrt={Boolean(wahl.fesseln && wahl.fesseln !== "keine")}
               bei={(v) => setze({ haende: v || null, kamera: null })} />
+          </Feld>
+
+          <Feld k="fesseln">
+            <Auswahl wert={wahl.fesseln ?? ""} platzhalter="keine"
+              optionen={fesseln.map((f) => ({ wert: f, text: f }))}
+              bei={(v) => setze({ fesseln: v || null, haende: null, kamera: null })} />
           </Feld>
 
           <Feld k="quelle">
@@ -157,12 +172,18 @@ export default function PromptBaukasten({ onTake }) {
             {kameras.length > 0 ? (
               <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
                 optionen={kameras.map((id) => ({ wert: id, text: CAMS[id]?.label ?? id }))}
-                bei={(v) => setze({ kamera: v || null, bild: null, gesicht: null })} />
+                bei={(v) => setze({ kamera: v || null, bild: null, anschnitt: null, gesicht: null })} />
             ) : (
               <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
                 Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle.
               </p>
             )}
+          </Feld>
+
+          <Feld k="winkel">
+            <Auswahl wert={wahl.winkel ?? "passend"} platzhalter="nur passende Winkel"
+              optionen={winkel.map((w) => ({ wert: w.id, text: w.label }))}
+              bei={(v) => setze({ winkel: v || "passend", kamera: null })} />
           </Feld>
 
           <Feld k="aufnahme">

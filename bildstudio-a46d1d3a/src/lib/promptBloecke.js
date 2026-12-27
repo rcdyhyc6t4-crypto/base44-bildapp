@@ -12,18 +12,21 @@ export const BLOECKE = [
   { key: "art", nr: 1, label: "Was passiert", hilfe: "Die Handlung bestimmt alles darunter." },
   { key: "werkzeug", nr: 2, label: "Womit", hilfe: "Nur bei Handlungen mit Werkzeug." },
   { key: "tiefe", nr: 3, label: "Wie tief", hilfe: "Stufe des Werkzeugs. Steht am Ende als harte Geometrie im Prompt." },
-  { key: "bild", nr: 4, label: "Was zeigt das Bild", hilfe: "Personen, Ausschnitt und Gesichter in einer Entscheidung. Nur, was aus dieser Handlung heraus möglich ist." },
-  { key: "ort", nr: 5, label: "Wo", hilfe: "Eine Fläche, keine Stadt. Filtert die Haltungen." },
-  { key: "stellung", nr: 6, label: "Haltung", hilfe: "Nur Lagen, die auf dieser Fläche Platz haben." },
-  { key: "haende", nr: 7, label: "Hände", hilfe: "Frei, an ihr oder gefesselt. Gefesselte Hände nehmen die eigene Kamera weg." },
-  { key: "quelle", nr: 8, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder mit stehender Kamera." },
-  { key: "kamera", nr: 9, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen." },
-  { key: "aufnahme", nr: 10, label: "Aufnahme", hilfe: "Heimlich heißt: schief, eng, Rauschen, kein Blick in die Linse." },
-  { key: "gesicht", nr: 11, label: "Ihr Gesicht", hilfe: "Miene und Augenrichtung. Nur, wenn ihr Gesicht im Bild ist." },
-  { key: "kleidung", nr: 12, label: "Kleidung", hilfe: "Was sie noch anhat." },
-  { key: "fluessigkeit", nr: 13, label: "Flüssigkeit", hilfe: "Squirt nur mit Vulva im Bild, Sperma nur mit Penis im Spiel." },
-  { key: "licht", nr: 14, label: "Licht", hilfe: "Handyoptik, kein Blitz bei Flüssigkeit." },
-  { key: "zusatz", nr: 15, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
+  { key: "bild", nr: 4, label: "Was zeigt das Bild", hilfe: "Personen und Gesichter. Nur, was aus dieser Handlung heraus möglich ist." },
+  { key: "anschnitt", nr: 5, label: "Ausschnitt", hilfe: "Überschreibt den Ausschnitt, der im Bild steckt." },
+  { key: "ort", nr: 6, label: "Wo", hilfe: "Eine Fläche, keine Stadt. Filtert die Haltungen." },
+  { key: "stellung", nr: 7, label: "Haltung", hilfe: "Nur Lagen, die auf dieser Fläche Platz haben." },
+  { key: "haende", nr: 8, label: "Hände", hilfe: "Frei oder an ihr. Bei Fesselung bleibt nur frei." },
+  { key: "fesseln", nr: 9, label: "Fesselung", hilfe: "Getrennt von den Händen, damit die Vorgabe übersteuert werden kann." },
+  { key: "quelle", nr: 10, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder mit stehender Kamera." },
+  { key: "kamera", nr: 11, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen." },
+  { key: "winkel", nr: 12, label: "Winkelfilter", hilfe: "Passend hält die Achse sauber, alle gibt jeden Winkel der Quelle frei." },
+  { key: "aufnahme", nr: 13, label: "Aufnahme", hilfe: "Heimlich heißt: schief, eng, Rauschen, kein Blick in die Linse." },
+  { key: "gesicht", nr: 14, label: "Ihr Gesicht", hilfe: "Miene und Augenrichtung. Nur, wenn ihr Gesicht im Bild ist." },
+  { key: "kleidung", nr: 15, label: "Kleidung", hilfe: "Was sie noch anhat." },
+  { key: "fluessigkeit", nr: 16, label: "Flüssigkeit", hilfe: "Squirt nur mit Vulva im Bild, Sperma nur mit Penis im Spiel." },
+  { key: "licht", nr: 17, label: "Licht", hilfe: "Handyoptik, kein Blitz bei Flüssigkeit." },
+  { key: "zusatz", nr: 18, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const EN = {
@@ -390,6 +393,14 @@ export const BILD = [
   { id: "zwei_maenner", label: "sie und zwei Männer", refs: 2, crop: "ganz", ihr: true, sein: false, neg: [] },
 ];
 
+// Überschreibbarer Ausschnitt. Die Texte hängen an der Kameragruppe.
+export const ANSCHNITT = [
+  { id: "ganz", label: "ganze Figur" },
+  { id: "oberkoerper", label: "ab Taille" },
+  { id: "gesicht", label: "nur Gesicht" },
+  { id: "kontakt", label: "nur Kontakt" },
+];
+
 export const ANSCHNITT_TEXT = {
   ganz: { abwaerts: "", aufwaerts: "", gleich: "", kontakt: "" },
   oberkoerper: {
@@ -424,6 +435,13 @@ export const HAENDE = [
   "eine Hand an ihrem Kopf",
   "eine Hand an ihrer Brust",
   "eine Hand stützt ab",
+];
+
+export const HANDFESSELN = ["Hände über dem Kopf", "Hände auf dem Rücken", "ans Bett", "an den Stuhl"];
+
+// Eigene Fesselungsliste, unabhängig von den Händen.
+export const FESSELN = [
+  "keine",
   "Hände über dem Kopf",
   "Hände auf dem Rücken",
   "ans Bett",
@@ -431,7 +449,10 @@ export const HAENDE = [
   "Fußfesseln",
 ];
 
-export const HANDFESSELN = ["Hände über dem Kopf", "Hände auf dem Rücken", "ans Bett", "an den Stuhl"];
+export const WINKEL = [
+  { id: "passend", label: "nur passende Winkel" },
+  { id: "alle", label: "alle Winkel der Quelle" },
+];
 
 export const GESICHT = [
   { id: "ruhig", label: "ruhig", text: "relaxed, mouth closed", neg: ["no open mouth"] },
@@ -473,9 +494,9 @@ export const ZWEI_MANN = [
 ];
 
 export const LEER = {
-  art: null, werkzeug: null, tiefe: null, bild: null, ort: null, stellung: null,
-  haende: null, quelle: 0, kamera: null, aufnahme: null, gesicht: null,
-  kleidung: null, fluessigkeit: null, licht: null, zusatz: "",
+  art: null, werkzeug: null, tiefe: null, bild: null, anschnitt: null, ort: null, stellung: null,
+  haende: null, fesseln: null, quelle: 0, kamera: null, winkel: "passend", aufnahme: null,
+  gesicht: null, kleidung: null, fluessigkeit: null, licht: null, zusatz: "",
 };
 
 // ---------- Tiefen ----------
