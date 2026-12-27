@@ -46,9 +46,9 @@ export default function PromptStudio() {
   const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
   const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-  // Wer im Bild ist, steht im Prompt. Ein Mann verlangt das Wort man oder men.
-  const brauchtSie = /\bwoman\b|\bwomen\b/i.test(prompt);
-  const brauchtIhn = /\bman\b|\bmen\b/i.test(prompt);
+  // Wer im Bild ist, steht im Prompt. Wortgrenzen, damit "woman" kein "man" liefert.
+  const brauchtSie = /\b(woman|women)\b/i.test(prompt);
+  const brauchtIhn = /\b(man|men)\b/i.test(prompt);
   const needed = brauchtSie || brauchtIhn;
   const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
   const hatIhn = personIds.some((id) => sets.find((set) => set.id === id)?.kind === "him");
