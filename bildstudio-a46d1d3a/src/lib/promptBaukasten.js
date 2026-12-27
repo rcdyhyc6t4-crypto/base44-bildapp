@@ -38,6 +38,17 @@ function en(wert) {
   return EN[wert] ?? String(wert).toLowerCase();
 }
 
+// Schneidet an der letzten Wortgrenze und schließt sauber ab.
+function schneide(text, max, ende) {
+  const t = String(text ?? "");
+  if (t.length <= max) return t;
+  let kurz = t.slice(0, max);
+  const luecke = kurz.lastIndexOf(" ");
+  if (luecke > 0) kurz = kurz.slice(0, luecke);
+  kurz = kurz.replace(/[,;:.\s]+$/, "");
+  return kurz + ende;
+}
+
 export function leereWahl() {
   return { ...LEER, prompt: "", negativ: "" };
 }
@@ -543,13 +554,16 @@ export function buildPrompt(wahl) {
   const hinten = wahl?.art === "anal_ihm" && wahl?.kamera !== "macro";
   if (b) {
     const sein = Boolean(b.sein) && seinImBild(wahl);
-    if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
-    if (hinten) fest.push("her head, her hands and the contact are the subject in the middle of the frame, his backside runs away towards the top edge, his legs only frame the edges");
-    if (b.ihr && sein) {
-      fest.push(hinten ? "his face small in the background, out of focus" : "both faces inside the frame");
-    } else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
-    else if (sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
-    else if (!sein && b.refs === 3) fest.push("his body only, his head out of frame");
+    if (hinten) {
+      fest.push("her head, her hands and the contact are the subject, his backside runs to the top edge, his legs only frame the edges, his face small and soft in the background");
+      if (!sein) fest.push("his head out of frame");
+    } else {
+      if (art?.ihrGesicht) fest.push("her face and what her hands do both inside the frame, nothing between them and the lens");
+      if (b.ihr && sein) fest.push("both faces inside the frame");
+      else if (b.ihr && b.refs !== 0 && b.refs !== 4) fest.push("her face inside the frame, his head out of frame");
+      else if (sein && !b.ihr) fest.push("his face inside the frame, her head out of frame");
+      else if (!sein && b.refs === 3) fest.push("his body only, his head out of frame");
+    }
   }
 
   if (wahl?.aufnahme === "heimlich") {
@@ -577,9 +591,9 @@ export function buildPrompt(wahl) {
     rest.pop();
     text = baue(rest);
   }
-  if (text.length > GRENZE) text = text.slice(0, GRENZE).trimEnd();
 
-  return text.endsWith(".") ? text : text.replace(/[,.]?\s*$/, "") + ".";
+  text = schneide(text, GRENZE, ".");
+  return text.endsWith(".") ? text : text + ".";
 }
 
 export function buildNegative(wahl) {
@@ -633,5 +647,5 @@ export function buildNegative(wahl) {
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
   const text = [...new Set(teile.filter(Boolean))].join(", ");
-  return text.length > NEG_MAX ? text.slice(0, NEG_MAX).trimEnd() : text;
+  return schneide(text, NEG_MAX, "");
 }
