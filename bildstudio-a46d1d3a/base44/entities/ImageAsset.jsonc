@@ -64,6 +64,11 @@
       ],
       "default": "upload"
     },
+    "ref": {
+      "type": "boolean",
+      "default": false,
+      "description": "Als Referenzfoto f\u00fcr die Erstellung verwenden. Wird nie automatisch gesetzt, nur von Hand"
+    },
     "coverage": {
       "type": "array",
       "description": "Was das Bild abdeckt: face, torso, lower, detail, full",

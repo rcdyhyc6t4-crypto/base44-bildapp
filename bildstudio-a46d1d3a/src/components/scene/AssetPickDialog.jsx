@@ -6,16 +6,21 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 const KIND_LABEL = { environment: "Umfeld", toy: "Spielzeug" };
 
-export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, onClose, onPick }) {
+// Für Referenzen zählt nur, was in der Bibliothek als Referenzfoto markiert ist.
+export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, nurRef, onClose, onPick }) {
+  const refOnly = nurRef ?? Boolean(only);
+
   const { data, isPending } = useQuery({
     queryKey: ["assets", "all"],
     queryFn: () => base44.entities.ImageAsset.list({ sort: "-created_date", limit: 100 }),
   });
   const all = data?.items ?? [];
   const marked = kind ? all.filter((asset) => asset.kind === kind) : all;
-  // Nothing marked yet: show every picture instead of an empty dialog.
+  const mitHaken = refOnly ? marked.filter((asset) => asset.ref) : marked;
+  // Nichts markiert: lieber alles zeigen als ein leeres Fenster.
   const fellBack = Boolean(kind) && !marked.length;
-  const assets = fellBack ? all : marked;
+  const refFellBack = refOnly && marked.length > 0 && !mitHaken.length;
+  const assets = fellBack ? all : refFellBack ? marked : mitHaken;
 
   return (
     <Dialog open onOpenChange={(value) => !value && onClose()}>
@@ -24,6 +29,11 @@ export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, 
         {fellBack && (
           <p className="text-[13px] text-muted-foreground">
             Noch nichts als {KIND_LABEL[kind] ?? "dieses"} markiert, hier alle Bilder. In der Bildbibliothek markieren.
+          </p>
+        )}
+        {refFellBack && (
+          <p className="text-[13px] text-muted-foreground">
+            Noch kein Bild als Referenzfoto markiert, hier alle Bilder. In der Bildbibliothek unter dem Bild umschalten.
           </p>
         )}
         {isPending ? (
@@ -40,7 +50,7 @@ export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, 
                   key={asset.id}
                   type="button"
                   disabled={blocked}
-                  title={blocked ? "Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar." : undefined}
+                  title={blocked ? "Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar." : asset.name || undefined}
                   onClick={() => onPick(asset)}
                   className={`overflow-hidden rounded-lg border transition ${blocked ? "cursor-not-allowed opacity-40" : "hover:border-primary"}`}
                 >

@@ -1,50 +1,328 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
+// src/components/scene/PromptBaukasten.jsx
+import { Component, useEffect, useMemo, useState } from "react";
+import { ChevronDown, ClipboardCopy, RotateCcw, Wand2 } from "lucide-react";
 
 import {
-  ART, BLOECKE, CAMS, QUELLEN,
+  ART, BLOECKE, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
   buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
-  kleidungFuer, kurz, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
+  quellenFuer,
+  kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SCHLUESSEL = "baukasten_wahl_v29";
+const SPEICHER = "baukasten_wahl_v37";
 
-function Feld({ k, children }) {
+// Reihenfolge wie die Felder. Alles unter einem Feld darf sich mitändern,
+// alles darüber bleibt unberührt.
+const FELDER = [
+  "art", "werkzeug", "ort", "stellung", "fesseln", "haende", "quelle", "winkel",
+  "kamera", "tiefe", "bild", "anschnitt", "aufnahme", "gesicht", "kleidung",
+  "fluessigkeit", "licht", "zusatz",
+];
+
+const KAMERA_TEXT = {
+  pov: {
+    kurz: "aus der Hand, nach vorn",
+    so: "Du hältst vor deinem Gesicht und siehst gerade auf sie zu. Ihr Gesicht groß, dein Körper nur unten am Rand, dein Kopf bleibt draußen.",
+  },
+  pov_bauch: {
+    kurz: "aus der Hand, von oben herab",
+    so: "Du hältst über ihr und siehst von oben auf sie herab. Ihr Gesicht oben im Bild, nach oben gekippt, Blick zu dir. Was gerade passiert, direkt darunter. Dein Körper dunkel am unteren Rand.",
+  },
+  macro: {
+    kurz: "ganz nah, nur die Stelle",
+    so: "Nur die Stelle und eine Handbreit Haut drumherum. Keine Gesichter, keine Körper.",
+  },
+  cam_third: {
+    kurz: "jemand filmt, von der Seite",
+    so: "Von der Seite auf Augenhöhe, leicht schief, wie schnell mitgefilmt. Beide im Bild, nichts gestellt.",
+  },
+  fern: {
+    kurz: "Handy steht, frontal versetzt",
+    so: "Handy steht irgendwo angelehnt, niemand hält es. Ganze Szene, beide vollständig im Bild.",
+  },
+};
+
+const KAMERA_FUENF = {
+  pov: "pov",
+  pov_arm: "pov",
+  pov_nah: "pov",
+  pov_bauch: "pov_bauch",
+  pov_ruecken: "pov_bauch",
+  pov_senkrecht: "pov_bauch",
+  pov_zwischen: "pov_bauch",
+  pov_ueber: "pov_bauch",
+  pov_tief: "pov_bauch",
+  pov_low: "pov_bauch",
+  pov_knie: "pov_bauch",
+  pov_seitlich: "pov_bauch",
+  pov_hinten: "pov_bauch",
+  pov_zurueck: "pov_bauch",
+  macro: "macro",
+  cam_third: "cam_third",
+  cam_third_tief: "cam_third",
+  cam_third_hoch: "cam_third",
+  cam_rueck: "cam_third",
+  vorn: "cam_third",
+  seitlich: "cam_third",
+  vorn_tief: "cam_third",
+  vorn_hoch: "cam_third",
+  rueck: "cam_third",
+  fern: "fern",
+  fern_seitlich: "fern",
+};
+
+const MOTIV = {
+  oral: "schaft",
+  hand: "schaft",
+  brueste: "schaft",
+  schenkel: "schaft",
+  lecken: "zunge",
+  anal_ihr: "zunge",
+  fingern: "finger",
+  dildo: "toy",
+  solo: "toy",
+};
+
+const GRAU = "#a3a3a3";
+const DUNKEL = "#525252";
+const TINTE = "#171717";
+const BLASS = "#e0e0e0";
+
+class Schutz extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { fehler: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { fehler: true };
+  }
+
+  render() {
+    if (this.state.fehler) return <div className="h-24 w-full" />;
+    return this.props.children;
+  }
+}
+
+function Leinwand({ children }) {
+  return (
+    <svg viewBox="0 0 100 140" className="h-24 w-full">
+      <rect x="4" y="4" width="92" height="132" rx="3" fill="#f5f5f5" stroke="#d4d4d4" />
+      {children}
+    </svg>
+  );
+}
+
+function KameraBild({ id, motiv }) {
+  if (id === "pov") {
+    return (
+      <Leinwand>
+        <ellipse cx="50" cy="58" rx="16" ry="19" fill={GRAU} />
+        <rect x="26" y="78" width="48" height="42" rx="14" fill={GRAU} />
+        <rect x="4" y="122" width="92" height="14" fill={DUNKEL} />
+        <rect x="44" y="112" width="12" height="20" rx="2" fill={TINTE} />
+        <line x1="50" y1="110" x2="50" y2="46" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+        <path d="M50 40 l4 8 h-8 z" fill={TINTE} />
+      </Leinwand>
+    );
+  }
+
+  if (id === "pov_bauch") {
+    return (
+      <Leinwand>
+        <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
+        <line x1="50" y1="14" x2="50" y2="44" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+        <path d="M50 50 l4 -8 h-8 z" fill={TINTE} />
+        <ellipse cx="50" cy="26" rx="15" ry="17" fill={GRAU} transform="rotate(-14 50 26)" />
+        <rect x="33" y="44" width="34" height="46" rx="12" fill={GRAU} />
+        <rect x="30" y="118" width="40" height="18" rx="9" fill={DUNKEL} />
+        <circle cx="50" cy="66" r="5" fill={DUNKEL} />
+        {motiv === "schaft" && (
+          <>
+            <line x1="4" y1="74" x2="44" y2="66" stroke={DUNKEL} strokeWidth="4" />
+            <circle cx="43" cy="66" r="5" fill="none" stroke={DUNKEL} strokeWidth="2" />
+          </>
+        )}
+        {motiv === "zunge" && (
+          <>
+            <circle cx="50" cy="78" r="7" fill={DUNKEL} />
+            <line x1="50" y1="72" x2="50" y2="66" stroke={GRAU} strokeWidth="3" />
+          </>
+        )}
+        {motiv === "finger" && (
+          <>
+            <line x1="42" y1="88" x2="49" y2="68" stroke={DUNKEL} strokeWidth="3" />
+            <line x1="47" y1="88" x2="51" y2="68" stroke={DUNKEL} strokeWidth="3" />
+          </>
+        )}
+        {motiv === "toy" && (
+          <>
+            <line x1="50" y1="96" x2="50" y2="72" stroke={DUNKEL} strokeWidth="5" />
+            <circle cx="50" cy="70" r="4" fill={DUNKEL} />
+          </>
+        )}
+      </Leinwand>
+    );
+  }
+
+  if (id === "macro") {
+    return (
+      <Leinwand>
+        <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
+        <circle cx="50" cy="74" r="32" fill="#e8e8e8" stroke={GRAU} />
+        <circle cx="50" cy="74" r="13" fill="none" stroke={DUNKEL} strokeWidth="2" />
+        <line x1="18" y1="58" x2="40" y2="68" stroke={DUNKEL} strokeWidth="4" />
+        <line x1="82" y1="90" x2="60" y2="80" stroke={DUNKEL} strokeWidth="4" />
+      </Leinwand>
+    );
+  }
+
+  if (id === "cam_third") {
+    return (
+      <Leinwand>
+        <rect x="1" y="56" width="9" height="17" rx="2" fill={TINTE} />
+        <line x1="12" y1="64" x2="28" y2="64" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+        <path d="M33 64 l-8 4 v-8 z" fill={TINTE} />
+        <ellipse cx="44" cy="54" rx="14" ry="17" fill={GRAU} />
+        <rect x="30" y="72" width="28" height="48" rx="12" fill={GRAU} />
+        <ellipse cx="70" cy="52" rx="13" ry="16" fill={DUNKEL} />
+        <rect x="57" y="70" width="26" height="48" rx="12" fill={DUNKEL} />
+      </Leinwand>
+    );
+  }
+
+  return (
+    <Leinwand>
+      <rect x="4" y="52" width="9" height="15" rx="2" fill={TINTE} />
+      <line x1="6" y1="67" x2="12" y2="82" stroke={TINTE} strokeWidth="1.5" />
+      <line x1="11" y1="67" x2="6" y2="82" stroke={TINTE} strokeWidth="1.5" />
+      <line x1="14" y1="59" x2="40" y2="32" stroke={TINTE} strokeWidth="1" strokeDasharray="4 3" />
+      <line x1="14" y1="61" x2="40" y2="106" stroke={TINTE} strokeWidth="1" strokeDasharray="4 3" />
+      <line x1="4" y1="122" x2="92" y2="122" stroke="#d4d4d4" />
+      <ellipse cx="56" cy="64" rx="8" ry="10" fill={GRAU} />
+      <rect x="49" y="76" width="14" height="34" rx="7" fill={GRAU} />
+      <ellipse cx="74" cy="62" rx="7" ry="9" fill={DUNKEL} />
+      <rect x="67" y="73" width="13" height="34" rx="6" fill={DUNKEL} />
+    </Leinwand>
+  );
+}
+
+const RAHMEN = {
+  auto: [6, 6, 88, 128],
+  ganz: [8, 6, 84, 128],
+  oberkoerper: [8, 8, 84, 74],
+  gesicht: [22, 8, 56, 50],
+  kontakt: [24, 52, 52, 40],
+};
+
+function Figur({ farbe, punkt }) {
+  return (
+    <>
+      <ellipse cx="50" cy="34" rx="15" ry="18" fill={farbe} />
+      <rect x="32" y="54" width="36" height="40" rx="12" fill={farbe} />
+      <rect x="36" y="94" width="12" height="38" rx="6" fill={farbe} />
+      <rect x="52" y="94" width="12" height="38" rx="6" fill={farbe} />
+      <circle cx="50" cy="72" r="6" fill={punkt} />
+    </>
+  );
+}
+
+function SchnittBild({ id }) {
+  const schluessel = RAHMEN[id] ? id : "auto";
+  const [x, y, w, h] = RAHMEN[schluessel];
+  const clip = `schnitt-${schluessel}`;
+
+  return (
+    <svg viewBox="0 0 100 140" className="h-20 w-full">
+      <defs>
+        <clipPath id={clip}>
+          <rect x={x} y={y} width={w} height={h} />
+        </clipPath>
+      </defs>
+      <rect x="4" y="4" width="92" height="132" rx="3" fill="#f7f7f7" stroke="#e5e5e5" />
+      <Figur farbe={BLASS} punkt={BLASS} />
+      <g clipPath={`url(#${clip})`}>
+        <Figur farbe={GRAU} punkt={DUNKEL} />
+      </g>
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        fill="none"
+        stroke={TINTE}
+        strokeWidth="2"
+        strokeDasharray={schluessel === "auto" ? "5 4" : undefined}
+      />
+    </svg>
+  );
+}
+
+function Feld({ k, hinweis, children }) {
   const block = BLOECKE.find((b) => b.key === k);
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <label className="text-xs font-medium uppercase tracking-wide text-neutral-500">
         {block?.nr}. {block?.label}
       </label>
       {children}
-      {block?.hilfe && <p className="text-xs text-neutral-400">{block.hilfe}</p>}
+      {hinweis && <p className="text-xs text-neutral-400">{hinweis}</p>}
     </div>
   );
 }
 
-function Auswahl({ wert, platzhalter, optionen, bei, gesperrt }) {
+function Chips({ optionen, wert, bei, eng }) {
   return (
-    <div className="relative">
-      <select
-        value={wert ?? ""}
-        disabled={gesperrt}
-        onChange={(e) => bei(e.target.value)}
-        className="w-full appearance-none rounded-lg border border-neutral-300 bg-white px-3 py-2 pr-9 text-sm disabled:opacity-40"
-      >
-        <option value="">{platzhalter}</option>
-        {optionen.map((o) => (
-          <option key={o.wert} value={o.wert}>{o.text}</option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2 top-2.5 h-4 w-4 text-neutral-400" />
+    <div className="flex flex-wrap gap-1.5">
+      {optionen.map((o) => {
+        const aktiv = String(o.wert) === String(wert ?? "");
+        return (
+          <button
+            key={o.wert}
+            type="button"
+            onClick={() => bei(o.wert)}
+            className={[
+              "rounded-full border px-3 transition",
+              eng ? "py-1 text-xs" : "py-1.5 text-sm",
+              aktiv
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-500",
+            ].join(" ")}
+          >
+            {o.text}
+          </button>
+        );
+      })}
     </div>
+  );
+}
+
+function Karte({ aktiv, bei, children }) {
+  return (
+    <button
+      type="button"
+      onClick={bei}
+      className={[
+        "flex flex-col overflow-hidden rounded-lg border text-left transition",
+        aktiv
+          ? "border-neutral-900 bg-neutral-50 ring-1 ring-neutral-900"
+          : "border-neutral-200 hover:border-neutral-400",
+      ].join(" ")}
+    >
+      {children}
+    </button>
   );
 }
 
 function leer() {
-  const roh = localStorage.getItem(SCHLUESSEL);
+  let roh = null;
+  try {
+    roh = localStorage.getItem(SPEICHER);
+  } catch {
+    return leereWahl();
+  }
   if (!roh) return leereWahl();
   try {
     return bereinige({ ...leereWahl(), ...JSON.parse(roh) });
@@ -53,36 +331,87 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ onTake }) {
+// Felder stehen von oben nach unten in Abhängigkeitsrichtung. Eine Änderung
+// füllt und räumt nur unter sich auf, nie darüber.
+export default function PromptBaukasten({ onTake, onClose }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
+  const [kopiert, setKopiert] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(SCHLUESSEL, JSON.stringify(wahl));
+    try {
+      localStorage.setItem(SPEICHER, JSON.stringify(wahl));
+    } catch {
+      /* Speicher voll oder gesperrt */
+    }
   }, [wahl]);
 
-  const setze = (teil) => setWahl((alt) => bereinige({ ...alt, ...teil }));
+  const waehle = (feld, wert) =>
+    setWahl((alt) => {
+      const roh = { ...alt, [feld]: wert };
+      const sauber = bereinige(roh);
+      const neu = { ...roh };
+      const ab = FELDER.indexOf(feld);
+      for (const k of FELDER.slice(ab + 1)) neu[k] = sauber[k];
+      return neu;
+    });
 
-  const werkzeuge = werkzeugeFuer(wahl);
-  const posen = posesFuer(wahl);
-  const orte = orteFuer(wahl);
-  const haende = haendeFuer(wahl);
-  const fesseln = fesselnFuer(wahl);
-  const quellen = [0, 1, 2].filter((q) => q !== 2 || !["Dusche"].includes(wahl.ort));
-  const kameras = kamerasFuer(wahl);
-  const tiefen = tiefeFuer(wahl);
-  const bilder = bildFuer(wahl);
-  const schnitte = anschnittFuer(wahl);
-  const gesichter = gesichtFuer(wahl);
-  const aufnahmen = aufnahmeFuer(wahl);
-  const kleidung = kleidungFuer();
-  const fluessig = fluessigFuer(wahl);
-  const lichter = lookFuer(wahl);
-  const winkel = winkelFuer();
+  const aktionen = useMemo(() => aktionenFuer(), []);
+  const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl]);
+  const posen = useMemo(() => posesFuer(wahl), [wahl]);
+  const orte = useMemo(() => orteFuer(wahl), [wahl]);
+  const fesseln = useMemo(() => fesselnFuer(wahl), [wahl]);
+  const haende = useMemo(() => haendeFuer(wahl), [wahl]);
+  const quellen = useMemo(() => quellenFuer(wahl), [wahl]);
+  const winkel = useMemo(() => winkelFuer(), []);
+  const kameras = useMemo(
+    () => [...new Set(kamerasFuer(wahl).map((a) => KAMERA_FUENF[a] ?? a))],
+    [wahl]
+  );
+  const tiefen = useMemo(() => {
+    const roh = tiefeFuer(wahl);
+    const offenT = roh.filter((t) => !t.gesperrt);
+    const akt = roh.find((t) => t.index === wahl.tiefe);
+    return akt && akt.gesperrt ? [akt, ...offenT] : offenT;
+  }, [wahl]);
+  const bilder = useMemo(() => bildFuer(wahl), [wahl]);
+  const schnitte = useMemo(() => anschnittFuer(wahl), [wahl]);
+  const aufnahmen = useMemo(() => aufnahmeFuer(wahl), [wahl]);
+  const gesichter = useMemo(() => gesichtFuer(wahl), [wahl]);
+  const kleidung = useMemo(() => kleidungFuer(), []);
+  const fluessig = useMemo(() => fluessigFuer(wahl), [wahl]);
+  const lichter = useMemo(() => lookFuer(wahl), [wahl]);
+  const schnittListe = useMemo(
+    () => [{ id: "", label: "wie das Bild" }].concat(schnitte ?? []),
+    [schnitte]
+  );
+
+  const motiv = MOTIV[wahl.art] ?? null;
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
-  const fertig = Boolean(wahl.art && wahl.stellung && wahl.kamera);
+
+  const fehlt = useMemo(() => {
+    const l = [];
+    if (!wahl.art) l.push("Handlung");
+    if (wahl.art && !wahl.ort) l.push("Ort");
+    if (wahl.art && !wahl.stellung) l.push("Haltung");
+    if (wahl.art && !wahl.kamera) l.push("Kamerawinkel");
+    if (wahl.art && !wahl.bild) l.push("Bild");
+    return l;
+  }, [wahl.art, wahl.ort, wahl.stellung, wahl.kamera, wahl.bild]);
+
+  const fertig = fehlt.length === 0;
+
+  async function kopiere(text, was) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setKopiert(was);
+      setTimeout(() => setKopiert(""), 1500);
+    } catch {
+      setKopiert("");
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
@@ -98,134 +427,218 @@ export default function PromptBaukasten({ onTake }) {
       {offen && (
         <div className="flex flex-col gap-4">
           <Feld k="art">
-            <Auswahl wert={wahl.art ?? ""} platzhalter="Was passiert"
-              optionen={aktionenFuer().map((id) => ({ wert: id, text: ART[id].label }))}
-              bei={(v) => setze({ art: v || null, werkzeug: null, ort: null, stellung: null, tiefe: null, kamera: null, bild: null, anschnitt: null, fesseln: null, gesicht: null })} />
+            <Chips
+              wert={wahl.art}
+              optionen={aktionen.map((id) => ({ wert: id, text: ART[id]?.label ?? id }))}
+              bei={(v) => waehle("art", v)}
+            />
           </Feld>
 
-          {werkzeuge && (
+          {werkzeuge && werkzeuge.length > 0 && (
             <Feld k="werkzeug">
-              <Auswahl wert={wahl.werkzeug ?? ""} platzhalter="Womit"
+              <Chips
+                eng
+                wert={wahl.werkzeug}
                 optionen={werkzeuge.map((w) => ({ wert: w, text: ART[wahl.art]?.[w]?.label ?? w }))}
-                bei={(v) => setze({ werkzeug: v || null, stellung: null, tiefe: null })} />
+                bei={(v) => waehle("werkzeug", v)}
+              />
             </Feld>
           )}
+
+          {orte && orte.length > 0 && (
+            <Feld k="ort">
+              <Chips
+                eng
+                wert={wahl.ort}
+                optionen={orte.map((o) => ({ wert: o, text: o }))}
+                bei={(v) => waehle("ort", v)}
+              />
+            </Feld>
+          )}
+
+          {posen && posen.length > 0 && (
+            <Feld k="stellung">
+              <Chips
+                wert={wahl.stellung}
+                optionen={posen.map((p) => ({ wert: p.id, text: p.label }))}
+                bei={(v) => waehle("stellung", v)}
+              />
+            </Feld>
+          )}
+
+          {fesseln && fesseln.length > 1 && (
+            <Feld k="fesseln">
+              <Chips
+                eng
+                wert={wahl.fesseln ?? "keine"}
+                optionen={fesseln.map((f) => ({ wert: f, text: f }))}
+                bei={(v) => waehle("fesseln", v === "keine" ? null : v)}
+              />
+            </Feld>
+          )}
+
+          {haende && haende.length > 0 && (
+            <Feld k="haende">
+              <Chips
+                eng
+                wert={wahl.haende}
+                optionen={haende.map((h) => ({ wert: h, text: h }))}
+                bei={(v) => waehle("haende", v)}
+              />
+            </Feld>
+          )}
+
+          {quellen && quellen.length > 1 && (
+            <Feld k="quelle">
+              <Chips
+                eng
+                wert={wahl.quelle}
+                optionen={quellen.map((q) => ({ wert: q, text: QUELLEN[q] ?? q }))}
+                bei={(v) => waehle("quelle", v)}
+              />
+            </Feld>
+          )}
+
+          {winkel && winkel.length > 1 && (
+            <Feld k="winkel" hinweis="Passend lässt nur Winkel zu, aus denen man den Kontakt wirklich sieht.">
+              <Chips
+                eng
+                wert={wahl.winkel ?? "passend"}
+                optionen={winkel.map((w) => ({ wert: w.id, text: w.label }))}
+                bei={(v) => waehle("winkel", v)}
+              />
+            </Feld>
+          )}
+
+          <Feld
+            k="kamera"
+            hinweis={
+              kameras.length
+                ? KAMERA_TEXT[wahl.kamera]?.so ?? "Wähle, wo das Handy ist."
+                : "Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle."
+            }
+          >
+            {kameras.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {kameras.map((id) => (
+                  <Karte key={id} aktiv={wahl.kamera === id} bei={() => waehle("kamera", id)}>
+                    <Schutz>
+                      <KameraBild id={id} motiv={motiv} />
+                    </Schutz>
+                    <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
+                      {KAMERA_TEXT[id]?.kurz ?? id}
+                    </span>
+                  </Karte>
+                ))}
+              </div>
+            )}
+          </Feld>
 
           {tiefen.length > 0 && (
             <Feld k="tiefe">
-              <Auswahl wert={String(wahl.tiefe ?? "")} platzhalter="Wie tief"
-                optionen={tiefen.map((t) => ({ wert: String(t.index), text: t.gesperrt ? `${t.label} (nicht von oben)` : t.label }))}
-                bei={(v) => setze({ tiefe: v === "" ? null : Number(v) })} />
+              <Chips
+                eng
+                wert={wahl.tiefe}
+                optionen={tiefen.map((t) => ({ wert: t.index, text: t.label }))}
+                bei={(v) => waehle("tiefe", v)}
+              />
             </Feld>
           )}
 
-          <Feld k="bild">
-            {bilder.length > 0 ? (
-              <Auswahl wert={wahl.bild ?? ""} platzhalter="Was zeigt das Bild"
+          {bilder.length > 0 && (
+            <Feld k="bild">
+              <Chips
+                eng
+                wert={wahl.bild}
                 optionen={bilder.map((b) => ({ wert: b.id, text: b.label }))}
-                bei={(v) => setze({ bild: v || null, gesicht: null, aufnahme: null, fluessigkeit: null })} />
-            ) : (
-              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                Erst Handlung und Haltung wählen.
-              </p>
-            )}
-          </Feld>
+                bei={(v) => waehle("bild", v)}
+              />
+            </Feld>
+          )}
 
-          <Feld k="anschnitt">
-            <Auswahl wert={wahl.anschnitt ?? ""} platzhalter="wie das Bild es vorgibt"
-              optionen={schnitte.map((a) => ({ wert: a.id, text: a.label }))}
-              bei={(v) => setze({ anschnitt: v || null, fluessigkeit: null })} />
-          </Feld>
+          {schnitte.length > 1 && (
+            <Feld k="anschnitt" hinweis="Gestrichelt heißt: so, wie das Bild es vorgibt.">
+              <div className="grid grid-cols-3 gap-2">
+                {schnittListe.map((a) => {
+                  const wert = a.id ?? "";
+                  return (
+                    <Karte
+                      key={wert || "auto"}
+                      aktiv={(wahl.anschnitt ?? "") === wert}
+                      bei={() => waehle("anschnitt", wert || null)}
+                    >
+                      <Schutz>
+                        <SchnittBild id={wert || "auto"} />
+                      </Schutz>
+                      <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
+                        {a.label ?? wert}
+                      </span>
+                    </Karte>
+                  );
+                })}
+              </div>
+            </Feld>
+          )}
 
-          <Feld k="ort">
-            <Auswahl wert={wahl.ort ?? ""} platzhalter="Wo"
-              optionen={orte.map((o) => ({ wert: o, text: o }))}
-              bei={(v) => setze({ ort: v || null, stellung: null, fesseln: null })} />
-          </Feld>
+          {aufnahmen.length > 0 && (
+            <Feld k="aufnahme">
+              <Chips
+                eng
+                wert={wahl.aufnahme}
+                optionen={aufnahmen.map((a) => ({ wert: a, text: a }))}
+                bei={(v) => waehle("aufnahme", v)}
+              />
+            </Feld>
+          )}
 
-          <Feld k="stellung">
-            <Auswahl wert={wahl.stellung ?? ""} platzhalter="Haltung"
-              optionen={posen.map((p) => ({ wert: p.id, text: kurz(p.label, 70) }))}
-              bei={(v) => setze({ stellung: v || null, tiefe: null })} />
-          </Feld>
-
-          <Feld k="haende">
-            <Auswahl wert={wahl.haende ?? ""} platzhalter="frei"
-              optionen={haende.map((h) => ({ wert: h, text: h }))}
-              gesperrt={Boolean(wahl.fesseln && wahl.fesseln !== "keine")}
-              bei={(v) => setze({ haende: v || null, kamera: null })} />
-          </Feld>
-
-          <Feld k="fesseln">
-            <Auswahl wert={wahl.fesseln ?? ""} platzhalter="keine"
-              optionen={fesseln.map((f) => ({ wert: f, text: f }))}
-              bei={(v) => setze({ fesseln: v || null, haende: null, kamera: null })} />
-          </Feld>
-
-          <Feld k="quelle">
-            <Auswahl wert={String(wahl.quelle ?? 0)} platzhalter="du filmst"
-              optionen={quellen.map((q) => ({ wert: String(q), text: QUELLEN[q] }))}
-              bei={(v) => setze({ quelle: Number(v), kamera: null })} />
-          </Feld>
-
-          <Feld k="kamera">
-            {kameras.length > 0 ? (
-              <Auswahl wert={wahl.kamera ?? ""} platzhalter="Kamerawinkel"
-                optionen={kameras.map((id) => ({ wert: id, text: CAMS[id]?.label ?? id }))}
-                bei={(v) => setze({ kamera: v || null, bild: null, anschnitt: null, gesicht: null })} />
-            ) : (
-              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle.
-              </p>
-            )}
-          </Feld>
-
-          <Feld k="winkel">
-            <Auswahl wert={wahl.winkel ?? "passend"} platzhalter="nur passende Winkel"
-              optionen={winkel.map((w) => ({ wert: w.id, text: w.label }))}
-              bei={(v) => setze({ winkel: v || "passend", kamera: null })} />
-          </Feld>
-
-          <Feld k="aufnahme">
-            <Auswahl wert={wahl.aufnahme ?? ""} platzhalter="normal"
-              optionen={aufnahmen.map((a) => ({ wert: a, text: a }))}
-              bei={(v) => setze({ aufnahme: v || null, gesicht: null })} />
-          </Feld>
-
-          <Feld k="gesicht">
-            {gesichter.length > 0 ? (
-              <Auswahl wert={wahl.gesicht ?? ""} platzhalter="kein fester Ausdruck"
+          {gesichter.length > 0 && (
+            <Feld k="gesicht">
+              <Chips
+                eng
+                wert={wahl.gesicht}
                 optionen={gesichter.map((g) => ({ wert: g.id, text: g.label }))}
-                bei={(v) => setze({ gesicht: v || null })} />
-            ) : (
-              <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-sm text-neutral-500">
-                Ihr Gesicht ist nicht im Bild.
-              </p>
-            )}
-          </Feld>
+                bei={(v) => waehle("gesicht", v)}
+              />
+            </Feld>
+          )}
 
-          <Feld k="kleidung">
-            <Auswahl wert={wahl.kleidung ?? ""} platzhalter="nackt"
-              optionen={kleidung.map((k) => ({ wert: k, text: k }))}
-              bei={(v) => setze({ kleidung: v || null })} />
-          </Feld>
+          {kleidung.length > 0 && (
+            <Feld k="kleidung">
+              <Chips
+                eng
+                wert={wahl.kleidung}
+                optionen={kleidung.map((k) => ({ wert: k, text: k }))}
+                bei={(v) => waehle("kleidung", v)}
+              />
+            </Feld>
+          )}
 
-          <Feld k="fluessigkeit">
-            <Auswahl wert={wahl.fluessigkeit ?? ""} platzhalter="kein"
-              optionen={fluessig.map((f) => ({ wert: f, text: f }))}
-              bei={(v) => setze({ fluessigkeit: v || null, licht: null })} />
-          </Feld>
+          {fluessig.length > 0 && (
+            <Feld k="fluessigkeit">
+              <Chips
+                eng
+                wert={wahl.fluessigkeit}
+                optionen={fluessig.map((f) => ({ wert: f, text: f }))}
+                bei={(v) => waehle("fluessigkeit", v)}
+              />
+            </Feld>
+          )}
 
-          <Feld k="licht">
-            <Auswahl wert={wahl.licht ?? ""} platzhalter="Kunstlicht"
-              optionen={lichter.map((l) => ({ wert: l, text: l }))}
-              bei={(v) => setze({ licht: v || null })} />
-          </Feld>
+          {lichter.length > 0 && (
+            <Feld k="licht">
+              <Chips
+                eng
+                wert={wahl.licht}
+                optionen={lichter.map((l) => ({ wert: l, text: l }))}
+                bei={(v) => waehle("licht", v)}
+              />
+            </Feld>
+          )}
 
           <Feld k="zusatz">
             <input
               value={wahl.zusatz ?? ""}
-              onChange={(e) => setze({ zusatz: e.target.value })}
+              onChange={(e) => waehle("zusatz", e.target.value)}
               placeholder="Freitext"
               className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
             />
@@ -234,6 +647,12 @@ export default function PromptBaukasten({ onTake }) {
           <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
             {uebersicht(wahl) || "Noch nichts gewählt."}
           </div>
+
+          {fehlt.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+              Es fehlt noch: {fehlt.join(", ")}.
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -247,12 +666,37 @@ export default function PromptBaukasten({ onTake }) {
             </button>
             <button
               type="button"
+              onClick={() => kopiere(prompt, "prompt")}
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            >
+              <ClipboardCopy className="mr-1 inline h-4 w-4" />
+              {kopiert === "prompt" ? "kopiert" : "Prompt"}
+            </button>
+            <button
+              type="button"
+              onClick={() => kopiere(negativ, "negativ")}
+              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            >
+              <ClipboardCopy className="mr-1 inline h-4 w-4" />
+              {kopiert === "negativ" ? "kopiert" : "Negativ"}
+            </button>
+            <button
+              type="button"
               onClick={() => setWahl(leereWahl())}
               className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
             >
               <RotateCcw className="mr-1 inline h-4 w-4" />
               Zurücksetzen
             </button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={() => onClose()}
+                className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500"
+              >
+                schließen
+              </button>
+            )}
           </div>
         </div>
       )}

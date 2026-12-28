@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-react";
+import { Bookmark, House, ImagePlus, Layers, Sparkles, ToyBrick, Trash2 } from "lucide-react";
 import PersonPicker from "@/components/assets/PersonPicker";
 import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 const KIND_LABEL = { upload: "Upload", result: "Ergebnis", environment: "Umfeld", toy: "Spielzeug", template: "Vorlage" };
 
 // Das Bild in voller Größe, mit denselben Aktionen wie die Karte.
-export default function AssetViewer({ asset, sets = [], onPersonChanged, onClose, onRename, onBase, onReference, onEnv, onToy, onPrompt, onDelete }) {
+export default function AssetViewer({ asset, sets = [], onPersonChanged, onClose, onRename, onBase, onReference, onRef, onEnv, onToy, onPrompt, onDelete }) {
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(asset?.name ?? "");
   if (!asset) return null;
@@ -48,6 +48,15 @@ export default function AssetViewer({ asset, sets = [], onPersonChanged, onClose
         </p>
         {/* Auch vorhandene Bilder lassen sich einer Person zuordnen. */}
         <PersonPicker assetId={asset.id} sets={sets} label="Wer ist auf dem Bild?" onChanged={onPersonChanged} />
+        {/* Referenzfoto ja oder nein: nur markierte Bilder gehen bei der Erstellung mit. */}
+        <Button
+          className="h-11 w-full"
+          variant={asset.ref ? "secondary" : "outline"}
+          title="Umschalten: Referenzfoto für die Erstellung oder nur in der Bibliothek"
+          onClick={() => onRef(asset, !asset.ref)}
+        >
+          <Bookmark /> {asset.ref ? "Referenzfoto ✓" : "Normales Foto"}
+        </Button>
         {asset.prompt && (
           <p className="max-h-32 overflow-y-auto rounded-lg border bg-secondary/30 p-2.5 text-[12px] text-muted-foreground">{asset.prompt}</p>
         )}

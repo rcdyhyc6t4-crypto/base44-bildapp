@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Upload } from "lucide-react";
+import { ImagePlus, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
@@ -19,7 +19,6 @@ export const Route = createFileRoute("/_authed/bilder")({
 
 const KINDS = [["all", "Alle Bilder"], ["upload", "Uploads"], ["result", "Ergebnisse"], ["environment", "Umfeld"], ["toy", "Spielzeug"]];
 
-// Nach Datum oder nach Namen, auf- und absteigend.
 const SORTS = [
   ["-created_date", "Neueste zuerst"],
   ["created_date", "Älteste zuerst"],
@@ -27,7 +26,8 @@ const SORTS = [
   ["-name", "Name Z–A"],
 ];
 
-// Zusammengeführte Bilder einer Person sortieren: Name und Datum, auf- und absteigend.
+const PRO_SEITE = 60;
+
 const sortAssets = (list, sort) => {
   const direction = sort.startsWith("-") ? -1 : 1;
   const field = sort.replace(/^-/, "");
@@ -42,7 +42,6 @@ const sortAssets = (list, sort) => {
   });
 };
 
-// Sonderzeichen im Namen dürfen die Suche nicht stören.
 const escapeName = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const KIND_TOAST = {
@@ -55,53 +54,67 @@ function LibraryPage() {
   const [kind, setKind] = useState("all");
   const [person, setPerson] = useState("");
   const [sort, setSort] = useState("-created_date");
+  const [nurRef, setNurRef] = useState(false);
+  const [seiten, setSeiten] = useState(1);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [viewing, setViewing] = useState(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  useEffect(() => {
+    setSeiten(1);
+  }, [kind, person, sort, nurRef]);
+
+  const menge = PRO_SEITE * seiten;
+
   const { data: setsData } = useQuery({
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
 
-  // Personen sind die benannten Referenz-Sets: ihr Name und ihre Bilder.
   const persons = useMemo(() => {
     const map = new Map();
     for (const set of setsData?.items ?? []) {
       const name = String(set.name ?? "").trim();
       if (!name) continue;
       const key = name.toLowerCase();
-      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [] };
+      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [], setIds: [] };
       entry.ids.push(...(set.asset_ids ?? []).filter(Boolean));
+      entry.setIds.push(set.id);
       map.set(key, entry);
     }
     return [...map.values()];
   }, [setsData]);
   const chosen = persons.find((entry) => entry.name === person) ?? null;
 
+  const personOf = (asset) => {
+    const imSet = persons.find((entry) => entry.ids.includes(asset.id));
+    if (imSet) return imSet;
+    const name = String(asset.name ?? "").toLowerCase();
+    if (!name) return null;
+    return persons.find((entry) => name.includes(entry.name.toLowerCase())) ?? null;
+  };
+
   const { data, isPending } = useQuery({
-    queryKey: ["assets", kind, sort, person],
+    queryKey: ["assets", kind, sort, person, seiten],
     queryFn: async () => {
-      // Ohne Person: alles, was in keinem Referenz-Set steht.
       if (person === "__none__") {
         const page = kind === "all"
-          ? await base44.entities.ImageAsset.list({ sort, limit: 100 })
-          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: 100 });
+          ? await base44.entities.ImageAsset.list({ sort, limit: menge })
+          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
         const taken = new Set((setsData?.items ?? []).flatMap((set) => set.asset_ids ?? []));
-        return { items: (page.items ?? []).filter((asset) => !taken.has(asset.id)) };
+        return { items: (page.items ?? []).filter((asset) => !taken.has(asset.id)), total: page.total };
       }
       if (!chosen) {
         return kind === "all"
-          ? base44.entities.ImageAsset.list({ sort, limit: 100 })
-          : base44.entities.ImageAsset.filter({ kind }, { sort, limit: 100 });
+          ? base44.entities.ImageAsset.list({ sort, limit: menge })
+          : base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
       }
-      // Bilder der Person: die Bilder ihres Sets und alles, was ihren Namen trägt.
       const byKind = kind === "all" ? {} : { kind };
       const [byIds, byName] = await Promise.all([
-        chosen.ids.length ? base44.entities.ImageAsset.filter({ ...byKind, id: { $in: chosen.ids } }, { limit: 100 }) : null,
-        base44.entities.ImageAsset.filter({ ...byKind, name: { $regex: escapeName(chosen.name), $options: "i" } }, { limit: 100 }),
+        chosen.ids.length ? base44.entities.ImageAsset.filter({ ...byKind, id: { $in: chosen.ids } }, { limit: menge }) : null,
+        base44.entities.ImageAsset.filter({ ...byKind, name: { $regex: escapeName(chosen.name), $options: "i" } }, { limit: menge }),
       ]);
       const merged = new Map();
       for (const asset of [...(byIds?.items ?? []), ...(byName?.items ?? [])]) merged.set(asset.id, asset);
@@ -109,8 +122,39 @@ function LibraryPage() {
     },
   });
   const assets = data?.items ?? [];
+  const sichtbar = nurRef ? assets.filter((asset) => asset.ref) : assets;
+
+  const gesamt = Number(data?.total ?? data?.count ?? data?.totalCount ?? 0) || null;
+  const seitenGesamt = gesamt ? Math.max(1, Math.ceil(gesamt / PRO_SEITE)) : null;
+  const mehrDa = gesamt ? assets.length < gesamt : assets.length >= menge;
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
+
+  // Referenzfoto oder normales Foto. Das Kennzeichen sitzt am Bild, und das
+  // Referenz-Set der Person zieht mit: ohne Haken fliegt das Bild dort raus.
+  const setRef = async (asset, next) => {
+    if (!asset) return;
+    const zugehoerig = personOf(asset);
+    try {
+      await base44.entities.ImageAsset.update(asset.id, { ref: next });
+      if (zugehoerig) {
+        for (const setId of zugehoerig.setIds) {
+          const set = (setsData?.items ?? []).find((eintrag) => eintrag.id === setId);
+          if (!set) continue;
+          const ids = new Set(set.asset_ids ?? []);
+          if (next) ids.add(asset.id);
+          else ids.delete(asset.id);
+          await base44.entities.IdentitySet.update(setId, { asset_ids: [...ids] });
+        }
+      }
+      setViewing((current) => (current && current.id === asset.id ? { ...current, ref: next } : current));
+      queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success(next ? "Als Referenzfoto markiert." : "Als normales Foto markiert.");
+    } catch {
+      toast.error("Die Markierung hat nicht geklappt. Bitte nochmal versuchen.");
+    }
+  };
 
   const promptFrom = async (asset) => {
     setBusy(true);
@@ -135,7 +179,6 @@ function LibraryPage() {
     }
   };
 
-  // Namen vergeben: das Bild bleibt geöffnet und der neue Name steht sofort da.
   const rename = async (asset, name) => {
     const next = String(name ?? "").trim();
     try {
@@ -158,7 +201,6 @@ function LibraryPage() {
     }
   };
 
-  // Pictures uploaded here land in the library and can be marked afterwards.
   const addFiles = async (fileList) => {
     const files = [...fileList].filter((file) => file.type.startsWith("image/"));
     if (!files.length) return;
@@ -192,16 +234,19 @@ function LibraryPage() {
           />
         </label>
       </div>
+
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {KINDS.map(([value, label]) => (
           <Button key={value} size="sm" variant={kind === value ? "secondary" : "outline"} onClick={() => setKind(value)}>{label}</Button>
         ))}
+        <Button size="sm" variant={nurRef ? "secondary" : "outline"} onClick={() => setNurRef((v) => !v)}>
+          Nur Referenzfotos
+        </Button>
         <div className="ml-auto w-44">
           <OptionSelect label="Reihenfolge" value={sort} onChange={setSort} options={SORTS} />
         </div>
       </div>
 
-      {/* Personen: eine Schaltfläche je Referenz-Set, dazu alle Bilder. */}
       {persons.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-[13px] text-muted-foreground">Personen</span>
@@ -222,28 +267,61 @@ function LibraryPage() {
 
       {isPending ? (
         <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Bilder werden geladen …</p>
-      ) : !assets.length ? (
+      ) : !sichtbar.length ? (
         <p className="rounded-xl border bg-secondary/40 px-6 py-16 text-center text-sm text-muted-foreground">
-          {person === "__none__"
-            ? "Alle Bilder sind bereits einer Person zugeordnet."
-            : person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
+          {nurRef
+            ? "Hier ist noch kein Bild als Referenzfoto markiert."
+            : person === "__none__"
+              ? "Alle Bilder sind bereits einer Person zugeordnet."
+              : person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-          {assets.map((asset) => (
-            <AssetCard
-              key={asset.id}
-              asset={asset}
-              onOpen={() => setViewing(asset)}
-              onBase={() => open(asset)}
-              onReference={() => navigate({ to: "/bearbeiten", search: { refs: asset.id } })}
-              onEnv={() => mark(asset, asset.kind === "environment" ? "upload" : "environment")}
-              onToy={() => mark(asset, asset.kind === "toy" ? "upload" : "toy")}
-              onPrompt={() => promptFrom(asset)}
-              onDelete={() => remove(asset)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {sichtbar.map((asset) => {
+              const zugehoerig = personOf(asset);
+              return (
+                <div key={asset.id} className="flex flex-col gap-1">
+                  <AssetCard
+                    asset={asset}
+                    onOpen={() => setViewing(asset)}
+                    onBase={() => open(asset)}
+                    onReference={() => navigate({ to: "/bearbeiten", search: { refs: asset.id } })}
+                    onEnv={() => mark(asset, asset.kind === "environment" ? "upload" : "environment")}
+                    onToy={() => mark(asset, asset.kind === "toy" ? "upload" : "toy")}
+                    onPrompt={() => promptFrom(asset)}
+                    onDelete={() => remove(asset)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRef(asset, !asset.ref)}
+                    className={`flex items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] ${
+                      asset.ref
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-neutral-300 text-neutral-600"
+                    }`}
+                  >
+                    <ImagePlus className="h-3 w-3" />
+                    {asset.ref ? "Referenzfoto" : "normales Foto"}
+                  </button>
+                  {zugehoerig && (
+                    <span className="truncate px-0.5 text-[10px] text-muted-foreground">{zugehoerig.name}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
+            <span className="text-[13px] text-muted-foreground">
+              Seite {seiten}{seitenGesamt ? ` von ${seitenGesamt}` : ""} · {sichtbar.length}{gesamt ? ` von ${gesamt}` : ""} Bilder
+            </span>
+            <div className="ml-auto flex gap-2">
+              <Button size="sm" variant="outline" disabled={seiten <= 1} onClick={() => setSeiten((s) => Math.max(1, s - 1))}>Zurück</Button>
+              <Button size="sm" variant="outline" disabled={!mehrDa} onClick={() => setSeiten((s) => s + 1)}>Weiter</Button>
+            </div>
+          </div>
+        </>
       )}
 
       <AssetViewer
@@ -258,6 +336,7 @@ function LibraryPage() {
         onRename={(name) => rename(viewing, name)}
         onBase={() => open(viewing)}
         onReference={() => navigate({ to: "/bearbeiten", search: { refs: viewing.id } })}
+        onRef={(asset, next) => setRef(asset, next)}
         onEnv={() => mark(viewing, viewing.kind === "environment" ? "upload" : "environment")}
         onToy={() => mark(viewing, viewing.kind === "toy" ? "upload" : "toy")}
         onPrompt={() => promptFrom(viewing)}
