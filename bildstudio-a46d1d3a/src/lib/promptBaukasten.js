@@ -32,6 +32,19 @@ const MIT_PENIS = [
 ];
 const MIT_TOY = ["dildo", "solo"];
 
+// Diese neun Fehlerbilder stehen immer vorn im Negativ.
+export const NEG_BASIS = [
+  "wrong perspective",
+  "eye-level shot",
+  "side by side",
+  "reversed roles",
+  "merged limbs",
+  "extra limbs",
+  "floating",
+  "occlusion failure",
+  "next to instead of inside",
+];
+
 // Der Sperrtext hängt am Werkzeug, nicht an der Handlung.
 const LOCK = {
   penis: "Von oben liegt sein Körper davor, die Eichel ist nicht zu sehen.",
@@ -587,12 +600,28 @@ function schliesse(text) {
 export function buildPrompt(wahl) {
   const fest = [];
   const weich = [];
-
   const fern = wahl?.quelle === 2;
-  fest.push(fern
-    ? "amateur photo, shot on a phone from a distance, nobody holding it"
-    : "amateur photo, shot handheld on a phone, natural skin texture");
 
+  // 1. Kamera, Höhe, Neigung, Bildrand-Anker
+  const cam = camText(wahl);
+  fest.push(fern
+    ? `amateur photo, shot on a phone from a distance, nobody holding it, camera ${cam}`
+    : `amateur phone photo, shot handheld, camera ${cam}`);
+
+  // 2. Vertikale Achse und Rollen
+  const art = artVon(wahl);
+  const pose = poseVon(wahl);
+  if (pose) fest.push(pose.text);
+  else if (art) fest.push("no fixed position, the whole body stays in frame");
+
+  // 3. Kontakt, Auflage und echte Verdeckung
+  const tiefe = tiefeSatz(wahl);
+  if (tiefe) fest.push(`contact: ${mitZiel(tiefe[2], wahl)}`);
+
+  // 4. Anatomische Trennung
+  fest.push("clear light edge and contact shadow where skin meets skin, limbs stay separate");
+
+  // Danach Personen, Körper, Metadaten
   const refs = refsText(wahl);
   if (refs) fest.push(refs);
 
@@ -601,18 +630,11 @@ export function buildPrompt(wahl) {
   if (koerper) fest.push(koerper);
   if (wahl?.koerper) fest.push(`body: ${en(wahl.koerper)}`);
 
-  const art = artVon(wahl);
-  const pose = poseVon(wahl);
   if (art) fest.push(`action: ${en(art.label)}`);
   if (wahl?.werkzeug && art?.werkzeuge) {
     fest.push(`tool: ${en(art[wahl.werkzeug]?.label ?? wahl.werkzeug)}`);
   }
   if (wahl?.ort) fest.push(`place: ${en(wahl.ort)}`);
-  if (pose) fest.push(pose.text);
-  if (art && !pose) fest.push("no fixed position, the whole body stays in frame");
-
-  const tiefe = tiefeSatz(wahl);
-  if (tiefe) fest.push(`depth: ${mitZiel(tiefe[3], wahl)}`);
 
   const fesselWert = wahl?.haende && HANDFESSELN.includes(wahl.haende) ? wahl.haende : null;
   if (wahl?.fesseln && wahl.fesseln !== "keine") fest.push(`restraint: ${en(wahl.fesseln)}`);
@@ -622,9 +644,6 @@ export function buildPrompt(wahl) {
   if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") {
     fest.push(`${en(wahl.fluessigkeit)}, short strands only`);
   }
-
-  const cam = camText(wahl);
-  if (cam) fest.push(`camera: ${cam}`);
 
   const framing = anschnittText(wahl);
   if (framing) fest.push(`framing: ${framing}`);
@@ -659,8 +678,7 @@ export function buildPrompt(wahl) {
   if (wahl?.zusatz) weich.push(wahl.zusatz.trim());
   if (wahl?.prompt) weich.push(wahl.prompt.trim());
 
-  const harte = tiefe ? `critical geometry, do not change: ${mitZiel(tiefe[2], wahl)}` : "";
-  const baue = (weiche) => [...fest, ...weiche, harte].filter(Boolean).join(". ").replace(/\.\./g, ".");
+  const baue = (weiche) => [...fest, ...weiche].filter(Boolean).join(". ").replace(/\.\./g, ".");
 
   let text = baue(weich);
   const rest = [...weich];
@@ -680,7 +698,7 @@ export function buildNegative(wahl) {
   const b = bildSatz(wahl);
   const g = gesichtSatz(wahl);
   const crop = anschnittId(wahl);
-  const teile = [...NEGREF];
+  const teile = [...NEG_BASIS, ...NEGREF];
 
   // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
@@ -733,4 +751,9 @@ export function buildNegative(wahl) {
   let text = [...new Set(teile.filter(Boolean))].join(", ");
   if (text.length > NEG_MAX) text = schneideListe(text, NEG_MAX);
   return text;
+}
+
+// Genau zwei Zeilen, so wie der Compiler sie braucht.
+export function compiliere(wahl) {
+  return `POS: ${buildPrompt(wahl)}\nNEG: ${buildNegative(wahl)}`;
 }
