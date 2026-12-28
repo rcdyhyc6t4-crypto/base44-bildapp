@@ -5,31 +5,29 @@ export const NEG_MAX = 600;
 
 export const ART_ORDER = [
   "vag", "reiten", "doggy", "anal", "solo", "hand", "oral", "lecken",
-  "fingern", "dildo", "brueste", "schenkel", "stehen_bett", "zwei_maenner",
-  "anal_ihm", "anal_ihr",
+  "fingern", "dildo", "brueste", "schenkel", "stehen_bett", "zwei_maenner", "anal_ihm",
 ];
 
-// Reihenfolge von oben nach unten. Jedes Feld hängt nur von denen über ihm ab,
-// damit eine Änderung unten nie eine Einstellung oben überschreibt.
 export const BLOECKE = [
   { key: "art", nr: 1, label: "Was passiert", hilfe: "Die Handlung bestimmt alles darunter." },
   { key: "werkzeug", nr: 2, label: "Womit", hilfe: "Nur bei Handlungen mit Werkzeug." },
-  { key: "ort", nr: 3, label: "Wo", hilfe: "Eine Fläche, keine Stadt. Filtert die Haltungen." },
-  { key: "stellung", nr: 4, label: "Haltung", hilfe: "Nur Lagen, die auf dieser Fläche Platz haben." },
-  { key: "fesseln", nr: 5, label: "Fesselung", hilfe: "Nimmt die Hände weg und damit die Selbstaufnahme." },
-  { key: "haende", nr: 6, label: "Hände", hilfe: "Nur, was neben einer Fesselung noch geht." },
-  { key: "quelle", nr: 7, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder mit stehender Kamera." },
-  { key: "winkel", nr: 8, label: "Winkelfilter", hilfe: "Passend hält die Achse sauber, alle gibt jeden Winkel der Quelle frei." },
-  { key: "kamera", nr: 9, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen." },
-  { key: "tiefe", nr: 10, label: "Wie tief", hilfe: "Stufe des Werkzeugs. Steht am Ende als harte Geometrie im Prompt." },
-  { key: "bild", nr: 11, label: "Was zeigt das Bild", hilfe: "Personen und Gesichter. Nur, was aus dieser Handlung heraus möglich ist." },
-  { key: "anschnitt", nr: 12, label: "Ausschnitt", hilfe: "Überschreibt den Ausschnitt, der im Bild steckt." },
+  { key: "tiefe", nr: 3, label: "Wie tief", hilfe: "Stufe des Werkzeugs. Steht am Ende als harte Geometrie im Prompt." },
+  { key: "bild", nr: 4, label: "Was zeigt das Bild", hilfe: "Personen und Gesichter. Nur, was aus dieser Handlung heraus möglich ist." },
+  { key: "anschnitt", nr: 5, label: "Ausschnitt", hilfe: "Überschreibt den Ausschnitt, der im Bild steckt." },
+  { key: "ort", nr: 6, label: "Wo", hilfe: "Eine Fläche, keine Stadt. Filtert die Haltungen." },
+  { key: "stellung", nr: 7, label: "Haltung", hilfe: "Nur Lagen, die auf dieser Fläche Platz haben." },
+  { key: "haende", nr: 8, label: "Hände", hilfe: "Frei, an ihr oder gefesselt. Bei Fesselung bleibt nur frei." },
+  { key: "fesseln", nr: 9, label: "Fesselung", hilfe: "Getrennt von den Händen, damit die Vorgabe übersteuert werden kann." },
+  { key: "quelle", nr: 10, label: "Wie wird aufgenommen", hilfe: "Aus der Hand oder mit stehender Kamera." },
+  { key: "kamera", nr: 11, label: "Kamerawinkel", hilfe: "Nur Winkel, die zur Haltung und zur Quelle passen." },
+  { key: "winkel", nr: 12, label: "Winkelfilter", hilfe: "Passend hält die Achse sauber, alle gibt jeden Winkel der Quelle frei." },
   { key: "aufnahme", nr: 13, label: "Aufnahme", hilfe: "Heimlich heißt: schief, eng, Rauschen, kein Blick in die Linse." },
   { key: "gesicht", nr: 14, label: "Ihr Gesicht", hilfe: "Miene und Augenrichtung. Nur, wenn ihr Gesicht im Bild ist." },
   { key: "kleidung", nr: 15, label: "Kleidung", hilfe: "Was sie noch anhat." },
   { key: "fluessigkeit", nr: 16, label: "Flüssigkeit", hilfe: "Squirt nur mit Vulva im Bild, Sperma nur mit Penis im Spiel." },
   { key: "licht", nr: 17, label: "Licht", hilfe: "Handyoptik, kein Blitz bei Flüssigkeit." },
-  { key: "zusatz", nr: 18, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
+  { key: "koerper", nr: 18, label: "Körperbau und Haut", hilfe: "Gilt für beide. Was hier steht, schlägt die Vorlage nicht, sondern hält sie fest." },
+  { key: "zusatz", nr: 19, label: "Zusatz", hilfe: "Freitext, wird wörtlich ans Ende gehängt." },
 ];
 
 export const EN = {
@@ -48,7 +46,6 @@ export const EN = {
   "Sie steht vorn überbeugt": "standing bent forward",
   "Zwei Männer": "two men",
   "Anal bei ihm": "anal on him",
-  "Rimming an ihr": "rimming her",
 
   "Finger": "finger",
   "Dildo": "dildo",
@@ -238,17 +235,28 @@ export const NEGACHSE = [
   "no part outside that should be inside",
 ];
 
+// Nur das Werkzeug. Steckt an jeder Toy-Handlung, damit der Penis nicht
+// einspringt, wenn der Text ihn nicht nennt.
 export const NEGDILDO = [
+  "no penis instead of dildo",
+  "no balls on the toy",
+  "no second toy",
   "no dildo base towards the body",
   "no tip pointing away from the body",
-  "no toy lying across the frame",
-  "no toy held at an angle",
+  "no toy at an angle",
+];
+
+// Er hält das Toy: dann ist von ihm nur Arm und Hand im Bild.
+export const NEGARM = [
+  "no man in frame except one hand and forearm",
+  "no erect cock at her butt",
 ];
 
 export const NEGFLUID = [
+  "no fluid from the mouth",
+  "no spit strands, no drool",
   "no fountain, no jet across the room",
   "no puddle under the whole body",
-  "no thick ropes of cum",
   "no strings longer than a hand width",
   "no foam, no bubbles",
 ];
@@ -262,94 +270,96 @@ export const NEGHEIMLICH = [
 ];
 
 // ---------- Kameras ----------
-// Fünfzehn Winkel. Die Beschriftung sagt, wo das Handy steht und was man dann
-// sieht. gruppe steuert den Ausschnitt, die Quelle den Zugriff.
-// mund_* ist die Fassung von oben herab, je nachdem was gerade das Motiv ist.
+// Fünfzehn Winkel. gruppe steuert den Ausschnitt, die Quelle den Zugriff.
+// hinten greift bei Kontakt hinten: die Kamera steht dann hinter ihr und über
+// der Hüfte, sonst liegt der Schenkel vor dem Kontakt.
 
 export const CAMS = {
   pov: {
-    label: "Aus der Hand, gerade nach vorn",
+    label: "POV, Handy an deinem Auge nach vorn",
     gruppe: "gleich",
     winkel: "phone in his own right hand at his own eye height, lens pointing away from him along his line of sight, his forearm and thumb edge along the lower edge of the frame, his own body only a dark edge at the bottom",
     solo: "phone just outside the frame at his own eye height, lens pointing away from him along his line of sight",
     neg: ["no side view"],
   },
   pov_bauch: {
-    label: "Aus der Hand, von oben herab",
+    label: "POV, über deinen Körper steil nach unten",
     gruppe: "abwaerts",
     winkel: "phone in his own right hand held above his own body, lens tilted steeply down along his own body, his back or belly and pubic hair in the lower third of the frame, the contact directly beyond it, her body above that, her face at the very top edge of the frame, her body strongly foreshortened and running away from the lens",
-    mund_schaft: "vertical portrait frame, phone in his own right hand held above her, lens tilted steeply down, her face large in the upper half and tipped back with her chin up, her eyes up into the lens, her mouth open, his shaft coming into the frame from the left edge and held by his own left hand around the base, his thigh a dark edge along the left side, her breasts and her kneeling body receding and foreshortened towards the bottom edge",
-    mund_zunge: "vertical portrait frame, phone in his own right hand held high above her, lens tilted steeply down, her face large in the upper half and tipped back with her chin up, her eyes up into the lens, her mouth open, her belly and her pubic mound below her face, his head and his tongue at her vulva in the lower third and still partly in frame, his shoulders and his back a dark mass along the bottom edge, his own hand holding her labia apart, her knees up beside the frame edge",
-    mund_finger: "vertical portrait frame, phone in his own right hand held above her, lens tilted steeply down, her face large in the upper half and tipped back with her chin up, her eyes up into the lens, her mouth open, her belly and her pubic mound below her face, his hand working between her labia in the lower third and fully in frame, his forearm running out of the bottom edge, his own other hand holding her labia apart, her knees up beside the frame edge",
-    mund_toy: "vertical portrait frame, phone in his own right hand held above her, lens tilted steeply down, her face large in the upper half and tipped back with her chin up, her eyes up into the lens, her mouth open, her belly and her pubic mound below her face, the rounded tip and the shaft of the toy at her in the lower third and fully in frame, the base and his fist below at the bottom edge, his own other hand holding her labia apart",
     solo: "phone just outside the frame above his own body, lens tilted steeply down along his own body, his back or belly in the lower third, her body beyond it foreshortened, her face at the top edge",
     neg: ["no side view", "no her head at the bottom edge", "no her face below the contact", "no body lying across the frame"],
   },
   pov_tief: {
-    label: "Aus der Hand, tief neben der Hüfte nach oben",
+    label: "POV, tief neben deiner Hüfte nach oben",
     gruppe: "aufwaerts",
     winkel: "phone in his own hand low beside his hip, lens tilted up along her body, the contact in the lower third, her belly and breasts above, her face at the top edge, everything heavily foreshortened",
     solo: "phone just outside the frame low beside his hip, lens tilted up along her body",
     neg: ["no side view", "no her head at the bottom edge"],
   },
   pov_hinten: {
-    label: "Aus der Hand, von hinten über die eigene Hüfte",
+    label: "POV, von hinten über deine Hüfte",
     gruppe: "gleich",
     winkel: "phone in his own hand beside his own hip, lens forward past his hip at her back, her spine and the back of her head along the frame, his hip as a dark edge, the contact just beyond it",
     solo: "phone just outside the frame beside his hip, lens forward at her back",
     neg: ["no side view", "no her face to the lens"],
   },
   pov_zurueck: {
-    label: "Aus der Hand, rückwärts über die eigene Hüfte",
+    label: "POV, rückwärts über deine eigene Hüfte",
     gruppe: "gleich",
     winkel: "phone in his own hand beside his hip, lens pointing backwards past his own body, his own hip and thigh as a dark edge in the foreground, the contact and her face just beyond it",
     solo: "phone just outside the frame beside his hip, lens pointing backwards past his body",
     neg: ["no side view", "no forward view past his own belly"],
   },
   pov_nah: {
-    label: "Aus der Hand, dicht an der Stelle",
+    label: "POV, dicht am Kontakt",
     gruppe: "kontakt",
     winkel: "phone in his own hand a hand width from the contact, wide angle, the contact filling the frame, her skin around it, nothing else",
     solo: "phone just outside the frame a hand width from the contact, wide angle",
     neg: ["no full bodies", "no faces above the nose", "no side view"],
   },
   macro: {
-    label: "Ganz nah, nur die Stelle",
+    label: "Makro am Kontakt",
     gruppe: "kontakt",
     winkel: "tight close-up, only the contact point and a hand width around it",
     solo: "tight close-up, only the contact point and a hand width around it",
     neg: ["no full bodies", "no faces above the nose"],
   },
   cam_third: {
-    label: "Jemand filmt, von der Seite",
+    label: "Jemand hält das Handy, seitlich versetzt",
     gruppe: "gleich",
     winkel: "held by a second person at chest height, one step off-axis, slightly crooked, the holder's hands not in frame",
+    hinten: "held by a second person standing behind her, camera a little above her hips, looking down along her back, slightly off-axis, slightly crooked, the holder's hands not in frame",
+    rim: "held by a second person behind her, low over her shoulder, looking past her head at what her hands do, her hair and shoulder dark at the frame edge, slightly crooked",
     solo: "held by a second person at chest height, one step off-axis, slightly crooked",
     neg: ["no centred framing"],
   },
   cam_third_tief: {
-    label: "Jemand filmt, von unten",
+    label: "Jemand hält das Handy tief, auf Kontakt und Gesicht",
     gruppe: "aufwaerts",
     winkel: "held by a second person low near the floor, pointing slightly up at the contact and her face at the same time, both inside the frame, slightly crooked",
+    hinten: "held by a second person low behind her, pointing slightly up at the contact from below her hip, her cheeks above it, slightly crooked",
     solo: "held by a second person low near the floor, pointing slightly up, slightly crooked",
     neg: ["no centred framing", "no her head out of frame"],
   },
   cam_third_hoch: {
-    label: "Jemand filmt, von oben",
+    label: "Jemand hält das Handy hoch, von oben",
     gruppe: "abwaerts",
     winkel: "held by a second person standing above, pointing down at the contact from shoulder height, slightly crooked",
+    hinten: "held by a second person standing above and behind her, pointing straight down her back at the contact, her spine running up the frame, slightly crooked",
     solo: "held by a second person standing above, pointing down from shoulder height, slightly crooked",
     neg: ["no centred framing"],
   },
   cam_rueck: {
-    label: "Jemand filmt, über deinen Rücken",
+    label: "Jemand filmt von hinten über deinen Rücken",
     gruppe: "gleich",
     winkel: "held by a second person behind him, looking over his back at her, his back and shoulder dark in the foreground, her face and the contact beyond it, slightly crooked",
+    hinten: "held by a second person behind him and above her hips, looking down over his back at the contact, his back only a dark edge at the bottom, slightly crooked",
+    rim: "held by a second person behind her, low over her shoulder at what her hands do, slightly crooked",
     solo: "held by a second person behind him, looking over his back, slightly crooked",
     neg: ["no centred framing", "no her face hidden behind his shoulder"],
   },
   fern: {
-    label: "Handy steht, frontal versetzt",
+    label: "Handy liegt, frontal versetzt",
     gruppe: "gleich",
     winkel: "phone propped at hip height on whatever stands there, a shelf, a stone, a bag or the floor, whole scene in frame, slightly crooked, nobody holding it",
     solo: "phone propped at hip height, whole scene in frame, slightly crooked, nobody holding it",
@@ -357,7 +367,7 @@ export const CAMS = {
     neg: ["no centred framing"],
   },
   fern_seitlich: {
-    label: "Handy steht, seitlich",
+    label: "Handy liegt, seitlich",
     gruppe: "gleich",
     winkel: "phone propped at the side at hip height, whole scene in frame from the side, slightly crooked, nobody holding it",
     solo: "phone propped at the side at hip height, whole scene in frame, slightly crooked, nobody holding it",
@@ -389,7 +399,7 @@ export const KAMERA_MAP = {
   macro: "macro",
   vorn: "cam_third",
   seitlich: "cam_third",
-  hinten: "cam_rueck",
+  hinten: "cam_third",
   hinten_tief: "cam_third_tief",
   cam_third: "cam_third",
   cam_third_seitlich: "cam_third",
@@ -492,6 +502,7 @@ export const HANDFESSELN = [
   "an den Stuhl",
 ];
 
+// Feld 8 trägt auch die Fesselwerte, damit sie ohne Feld 9 wählbar sind.
 export const HAENDE = [
   "frei",
   "eine Hand an ihrer Hüfte",
@@ -515,8 +526,8 @@ export const KOERPER = [
 ];
 
 export const WINKEL = [
-  { id: "passend", label: "nur was passt" },
-  { id: "alle", label: "alle zeigen" },
+  { id: "passend", label: "nur passende Winkel" },
+  { id: "alle", label: "alle Winkel der Quelle" },
 ];
 
 export const GESICHT = [
@@ -527,8 +538,8 @@ export const GESICHT = [
   { id: "stoehnt_laut", label: "stöhnt laut", text: "moaning loudly, mouth wide", neg: ["no closed mouth, no quiet face"] },
   { id: "lippe", label: "Zähne an der Lippe", text: "teeth on her lower lip", neg: ["no open mouth"] },
   { id: "augen_zu_lust", label: "Augen zugekniffen", text: "eyes squeezed shut with pleasure", neg: ["no wide open eyes"] },
-  { id: "orgasmus", label: "Orgasmus", text: "orgasm face, features pulled tight, mouth open", neg: ["no calm face, no closed mouth"] },
-  { id: "schrei", label: "kurzer Schrei", text: "short cry, mouth wide open", neg: ["no closed mouth, no small mouth"] },
+  { id: "orgasmus", label: "Orgasmus", text: "orgasm face, features pulled tight, mouth open but dry", neg: ["no calm face, no closed mouth"] },
+  { id: "schrei", label: "kurzer Schrei", text: "short cry, mouth wide open and dry", neg: ["no closed mouth, no small mouth"] },
   { id: "danach", label: "danach, selig", text: "afterwards, blissed out, face slack", neg: ["no tense face"] },
   { id: "geroetet", label: "Wangen gerötet", text: "cheeks flushed and shiny", neg: ["no pale even skin"] },
   { id: "kamera", label: "in die Kamera", text: "eyes straight to the lens, small smile", neg: ["no eyes closed", "no looking away"] },
@@ -617,29 +628,29 @@ export const D_DILDO = [
    "no base inside, no toy at an angle"],
   ["halb", "dildo_halb",
    "half the toy inside {Z}, the toy in one straight line out from her body, the hand at the base outside",
-   "half length in, the base in her hand outside, the toy straight",
+   "half length in, the base in the hand outside, the toy straight",
    "no whole toy inside, no toy at an angle"],
   ["ganz", "dildo_ganz",
-   "the toy almost fully inside {Z}, the toy in one straight line out from her body, only the base and her hand outside",
+   "the toy almost fully inside {Z}, the toy in one straight line out from her body, only the base and the hand outside",
    "full length in, base at the rim, no shaft visible",
    "no suction cup inside her, no tip outside, no toy at an angle"],
 ];
 
 export const D_ZUNGE = [
   ["Spitze", "zunge_spitze",
-   "only the very tip of his tongue touches {Z}, the tongue coming in one line out of his mouth, his chin below it",
-   "tip contact, the tongue visible and straight out of his mouth",
+   "only the very tip of her tongue touches {Z}, the tongue coming in one line out of her mouth, her chin below it",
+   "tip contact, the tongue visible and straight out of her mouth",
    "no tongue inside, no tongue bent sideways"],
   ["flach", "zunge_flach",
-   "his tongue lies flat and wide across {Z}, coming in a straight line from his mouth, his lips on her skin",
+   "her tongue lies flat and wide across {Z}, coming in a straight line from her mouth, her lips on his skin",
    "whole tongue surface, no tip-only contact, the tongue straight",
    "no pointed tongue, no tongue from the side"],
   ["eingedrückt", "zunge_drueck",
-   "his tongue presses a few millimetres into {Z}, straight from his mouth, the rim dented around it",
+   "her tongue presses a few millimetres into {Z}, straight from her mouth, the rim dented around it",
    "slight stretch, still shallow, the tongue straight",
    "no deep penetration, no tongue at an angle"],
   ["tief", "zunge_tief",
-   "his tongue inside {Z} up to the middle, straight from his mouth, his nose on her skin",
+   "her tongue inside {Z} up to the middle, straight from her mouth, her nose on her skin",
    "tongue partly inside, rim closed around it, the tongue straight",
    "no whole tongue inside, no tongue entering from the side"],
 ];
@@ -792,25 +803,6 @@ export const D_ZUNGE_HIM = [
    "no second finger, no fist, no strap"],
 ];
 
-export const D_ZUNGE_HER = [
-  ["Zungenspitze am Anus", "ihr_zunge_spitze",
-   "only the very tip of his tongue touches {Z}, the tongue coming in one line out of his mouth, his lips and chin still off her skin",
-   "the tongue fully visible, only the tip makes contact, straight out of his mouth",
-   "no tongue pushed in, no tongue bent sideways"],
-  ["Zunge flach darüber", "ihr_zunge_flach",
-   "his tongue lies flat and wide across {Z}, coming in a straight line from his mouth, his lips resting on her skin",
-   "flat tongue, whole surface visible, the tongue straight",
-   "no pointed tongue, no tongue from the side"],
-  ["Zunge leicht eingedrückt", "ihr_zunge_drueck",
-   "his tongue presses a few millimetres into {Z}, straight from his mouth, the rim visibly dented around it",
-   "the sphincter slightly stretched by the tongue, still shallow",
-   "no deep penetration, no gaping, no tongue at an angle"],
-  ["Zunge tief", "ihr_zunge_tief",
-   "his tongue pushes into {Z} up to the middle, straight from his mouth, the anus closes around it, his nose flat on her skin",
-   "at most a third of his tongue length is inside, the rim wraps it",
-   "no whole tongue disappearing, no tongue from the side"],
-];
-
 // ---------- Achsensätze ----------
 // Q0 = Selbstaufnahme, die übrigen = Drittperson und Ferne. Jeder Satz enthält
 // nur Winkel, aus denen der Kontakt wirklich zu sehen ist.
@@ -820,7 +812,7 @@ const A_OBEN_W = ["pov_bauch", "pov_tief", "pov_nah", "macro"];
 const A_HINTEN = ["pov_hinten", "pov_bauch", "pov_nah", "macro"];
 const A_SEIT = ["pov_hinten", "pov_nah", "macro"];
 const A_UNTEN = ["pov_tief", "pov_nah", "macro"];
-const A_VORN = ["pov", "pov_bauch", "pov_nah", "macro"];
+const A_VORN = ["pov", "pov_nah", "macro"];
 const A_ZURUECK = ["pov_zurueck", "pov_nah", "macro"];
 const A_AUTO = ["pov_bauch", "pov_nah", "macro"];
 const A_DRITT = ["cam_third", "cam_third_tief", "cam_third_hoch", "cam_rueck", "fern", "fern_seitlich", "macro"];
@@ -956,7 +948,7 @@ export const ART = {
       ziel: "her opening",
       depthDefault: 2,
       tiefe: D_DILDO,
-      neg: ["no second person", "dildo inserted base first", "no suction cup inside her"],
+      neg: ["no second person"],
       stellungen: [
         { id: "so_t_liegen", label: "Sie liegt, führt selbst ein", orte: LIEG, text: "she lies on her back, legs open, guiding the dildo herself with the rounded tip towards her, base in her own fist", haende: 0, axes: [...A_OBEN_W, ...A_DRITT], depthDefault: 2, neg: ["no second pair of hands"] },
         { id: "so_t_sitz", label: "Sie sitzt, Beine gespreizt", orte: SITZ, text: "she sits leaning back on one arm, legs open, the dildo in her other hand with the rounded tip towards her", haende: 0, axes: [...A_UNTEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no closed legs"] },
@@ -1001,7 +993,7 @@ export const ART = {
     tiefe: D_ORAL,
     neg: ["no teeth visible", "no hand covering the glans"],
     stellungen: [
-      { id: "oral_knien", label: "Sie kniet vor dir, du stehst", orte: STEHT, text: "he stands, she kneels in front of him, hands on his thighs, her lips on his shaft, her head tipped back, her eyes up into the lens", haende: 0, axes: [...A_OBEN_W, ...A_VORN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no straight back of hers", "no her head down"] },
+      { id: "oral_knien", label: "Sie kniet vor dir, du stehst", orte: STEHT, text: "he stands, she kneels in front of him, hands on his thighs, her lips on his shaft", haende: 0, axes: [...A_OBEN_W, ...A_DRITT_NAH], depthDefault: 1, neg: ["no straight back of hers"] },
       { id: "oral_du_liegst", label: "Du liegst, sie liegt seitlich neben dir", orte: LIEG, text: "he lies on his back, she lies beside him propped on one elbow, her head turned to his hip, her lips on his shaft", haende: 0, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no kneeling"] },
       { id: "oral_du_liegst_vorn", label: "Du liegst, sie kniet zwischen deinen Beinen", orte: LIEG, text: "he lies on his back, she kneels between his legs bent over him, her hair falling on his thigh, her lips on his shaft", haende: 0, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no sitting up"] },
       { id: "oral_sie_liegt", label: "Sie liegt mit dem Kopf über die Kante, du stehst davor", orte: KANTE, text: "she lies on her back with her head over the edge, he stands in front of the edge and pushes down into her mouth from above", haende: 0, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no head resting flat"] },
@@ -1018,9 +1010,8 @@ export const ART = {
     werkzeuge: null,
     depthDefault: 1,
     tiefe: D_ZUNGE,
-    neg: ["no nose in her", "no closed mouth", "no tongue in the air", "no his head out of frame"],
+    neg: ["no nose in her", "no closed mouth"],
     stellungen: [
-      { id: "leck_oben", label: "Sie liegt, Beine hoch, du über ihr von oben", orte: LIEG, text: "she lies on her back, both knees pulled up and wide apart, he kneels above her hips bent forward over her, his face down at her vulva, his tongue on her vulva, his own hand holding her labia apart, her face below the lens turned up towards it, her chin up, her eyes up into the lens", haende: 1, gesicht: true, axes: ["pov_bauch", "pov_nah", "macro", ...A_DRITT], depthDefault: 1, neg: ["no tongue in the air", "no tongue on her thigh", "no his head out of frame", "no her face turned away", "no closed legs"] },
       { id: "leck_liegen", label: "Sie liegt, du liegst zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees over his shoulders, he lies on his stomach between her legs, mouth on her vulva", haende: 0, axes: [...A_VORN, ...A_DRITT], depthDefault: 1, neg: ["no flat legs"] },
       { id: "leck_kante", label: "Sie sitzt auf der Kante, du kniest davor", orte: KANTE, text: "she sits on the edge leaning back on both hands, legs wide, he kneels in front of the edge, mouth on her", haende: 0, axes: [...A_VORN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no straight back"] },
       { id: "leck_stehen", label: "Sie steht an der Wand, ein Bein auf deiner Schulter", orte: WAND, text: "she stands with one foot on his shoulder, back against the wall, he kneels in front of her, mouth on her", haende: 1, axes: [...A_VORN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no both feet on the floor"] },
@@ -1039,9 +1030,8 @@ export const ART = {
     tiefe: D_FINGER,
     neg: ["no whole hand", "no thumb inside", "no dry fingers"],
     stellungen: [
-      { id: "fin_oben", label: "Sie liegt, Beine hoch, du über ihr von oben", orte: LIEG, text: "she lies on her back, both knees pulled up and wide apart, he kneels above her hips bent forward over her, his hand working between her labia, his own other hand holding her open, her face below the lens turned up towards it, her eyes up into the lens", haende: 1, gesicht: true, axes: ["pov_bauch", "pov_nah", "macro", ...A_DRITT], depthDefault: 2, neg: ["no fingers hidden behind his head", "no her face turned away", "no closed legs"] },
       { id: "fin_liegen", label: "Sie liegt, du kniest zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees up and open, he kneels between her legs, two fingers working between her lips, thumb on her clit", haende: 1, axes: [...A_OBEN, ...A_DRITT], depthDefault: 2, neg: ["no closed knees"] },
-      { id: "fin_hinter", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her and reaches around between her legs with two fingers", haende: 1, axes: [...A_OBEN, ...A_DRITT], depthDefault: 2, neg: ["no straight arms"] },
+      { id: "fin_hinter", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her and reaches around between her legs with two fingers", haende: 1, arm: true, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 2, neg: ["no straight arms"] },
       { id: "fin_seitlich", label: "Ihr liegt beide auf der Seite, du hinter ihr", orte: LIEG, text: "both lie on their sides facing the same way, he behind her, one arm under her head, two fingers between her legs", haende: 1, axes: [...A_SEIT, ...A_DRITT_NAH], depthDefault: 1, neg: ["no facing each other"] },
       { id: "fin_macro", label: "Makro, Finger an ihr", orte: LIEG, text: "tight close-up on her vulva and two fingers, her lips stretched around them, nothing else visible", haende: 0, axes: ["macro"], depthDefault: 2, neg: ["no full body", "no face"] },
     ],
@@ -1060,11 +1050,10 @@ export const ART = {
       ziel: "her opening",
       depthDefault: 2,
       tiefe: D_DILDO,
-      neg: ["dildo inserted base first", "no suction cup inside her"],
+      neg: ["no base hidden behind his fist"],
       stellungen: [
-        { id: "dv_oben", label: "Sie liegt, Beine hoch, du führst von oben ein", orte: LIEG, text: "she lies on her back, both knees pulled up and wide apart, he kneels above her hips bent forward over her, the rounded tip of the toy at her, base in his fist, his own other hand holding her labia apart, her face below the lens turned up towards it, her eyes up into the lens", haende: 1, gesicht: true, axes: ["pov_bauch", "pov_nah", "macro", ...A_DRITT], depthDefault: 2, neg: ["no toy out of frame", "no her face turned away", "no closed legs"] },
-        { id: "dv_liegen", label: "Sie liegt, du führst von vorn ein", orte: LIEG, text: "she lies on her back, legs open, he holds the dildo with the rounded tip towards her, base and hand outside", haende: 1, axes: [...A_OBEN, ...A_DRITT], depthDefault: 2, neg: ["no dildo turned around"] },
-        { id: "dv_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her with the rounded tip towards her, his other hand on her hip", haende: 1, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 2, neg: ["no base hidden"] },
+        { id: "dv_liegen", label: "Sie liegt, du führst von vorn ein", orte: LIEG, text: "she lies on her back, legs open, he holds the dildo with the rounded tip towards her, base in his fist, his other hand flat on her thigh, his forearm in frame", haende: 2, arm: true, axes: [...A_OBEN, ...A_DRITT], depthDefault: 2, neg: ["no dildo turned around", "no gap between tip and her"] },
+        { id: "dv_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her, the rounded tip at her opening, base in his fist, his other hand flat on her hip, his forearm in frame", haende: 2, arm: true, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 2, neg: ["no base hidden", "no tip outside her"] },
         { id: "dv_sie_selbst", label: "Sie führt selbst, du filmst", orte: [...LIEG, ...SITZ], text: "she lies or sits with her legs open and guides the dildo herself, base in her own fist", haende: 0, axes: [...A_UNTEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no second pair of hands"] },
         { id: "dv_macro", label: "Makro, Dildo an ihr", orte: LIEG, text: "tight close-up on her opening around the dildo shaft, his fingers at the base, nothing else visible", haende: 0, axes: ["macro"], depthDefault: 2, neg: ["no base first", "no full body"] },
       ],
@@ -1076,10 +1065,10 @@ export const ART = {
       ziel: "her lips",
       depthDefault: 2,
       tiefe: D_DILDO,
-      neg: ["dildo inserted base first", "no suction cup in her mouth"],
+      neg: ["no suction cup in her mouth"],
       stellungen: [
-        { id: "do_kniend", label: "Sie kniet vor dir, du hältst das Toy", orte: LIEG, text: "she kneels in front of him, head tipped back, he guides the rounded tip between her lips, base in his fist, his other hand in her hair", haende: 1, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no dildo turned around"] },
-        { id: "do_liegend", label: "Sie liegt auf dem Rücken, Kopf zu dir, du hältst das Toy", orte: LIEG, text: "she lies on her back with her head tipped over the edge towards him, mouth open, he guides the rounded tip in from above, base in his fist", haende: 0, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no head resting flat"] },
+        { id: "do_kniend", label: "Sie kniet vor dir, du hältst das Toy", orte: LIEG, text: "she kneels in front of him, head tipped back, he guides the rounded tip between her lips, base in his fist, his other hand in her hair, his forearm in frame", haende: 2, arm: true, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no dildo turned around"] },
+        { id: "do_liegend", label: "Sie liegt auf dem Rücken, Kopf zu dir, du hältst das Toy", orte: LIEG, text: "she lies on her back with her head tipped over the edge towards him, mouth open, he guides the rounded tip in from above, base in his fist, his other hand under her neck", haende: 2, arm: true, axes: [...A_OBEN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no head resting flat"] },
         { id: "do_sie_selbst", label: "Sie führt es selbst in den Mund, du filmst", orte: [...LIEG, ...STEHT], text: "she holds the toy herself with the rounded tip at her lips, base in her own fist, eyes up", haende: 0, axes: [...A_VORN, ...A_DRITT_NAH], depthDefault: 2, neg: ["no second pair of hands"] },
         { id: "do_macro", label: "Makro, Toy am Mund", orte: LIEG, text: "tight close-up on her lips around the rounded tip, his fingers at the base, nothing else visible", haende: 0, axes: ["macro"], depthDefault: 2, neg: ["no full body"] },
       ],
@@ -1091,10 +1080,10 @@ export const ART = {
       ziel: "her anus",
       depthDefault: 1,
       tiefe: D_DILDO,
-      neg: ["dildo inserted base first", "no suction cup inside her", "no dry rim"],
+      neg: ["no dry rim", "no base hidden behind his fist"],
       stellungen: [
-        { id: "da_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her, one hand spreading her, the rounded tip at her anus, base in his fist", haende: 1, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 1, neg: ["no straight arms"] },
-        { id: "da_ruecken", label: "Sie auf dem Rücken, Beine hoch, du kniest davor", orte: LIEG, text: "she lies on her back, both knees up and open, he kneels between her legs with the rounded tip towards her, base in his fist, her vulva free below", haende: 0, axes: [...A_OBEN, ...A_DRITT], depthDefault: 1, neg: ["no legs lying flat"] },
+        { id: "da_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, back arched, he kneels behind her, one hand spreading her cheek, the rounded tip at her anus, base in his fist, his forearm in frame", haende: 2, arm: true, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 1, neg: ["no straight arms", "no tip outside her"] },
+        { id: "da_ruecken", label: "Sie auf dem Rücken, Beine hoch, du kniest davor", orte: LIEG, text: "she lies on her back, both knees up and open, he kneels between her legs, one hand steadying her thigh, the rounded tip at her anus, base in his fist, her vulva free below", haende: 2, arm: true, axes: [...A_OBEN, ...A_DRITT], depthDefault: 1, neg: ["no legs lying flat", "no tip outside her"] },
         { id: "da_sie_selbst", label: "Sie führt selbst ein, du filmst", orte: LIEG, text: "she lies on her side with the upper knee pulled up and guides the toy herself, base in her own fist, eyes down on it", haende: 0, axes: [...A_UNTEN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no second pair of hands"] },
         { id: "da_macro", label: "Makro, Toy am Anus", orte: LIEG, text: "tight close-up on her anus and the rounded tip, lubricant at the rim, nothing else visible", haende: 0, axes: ["macro"], depthDefault: 1, neg: ["no full body", "no dry rim"] },
       ],
@@ -1182,11 +1171,9 @@ export const ART = {
       tiefe: D_ZUNGE_HIM,
       neg: ["no licking the scrotum instead of the anus", "no tongue sticking far out like a spoon", "no gaping anus, no penetration beyond the tongue"],
       stellungen: [
-        { id: "rim_vier", label: "Er auf allen vieren, sie kniet seitlich neben ihm", orte: LIEG, text: "he is on all fours, hips high, she kneels beside him at his hip, turned in towards him, one hand lifting his near cheek, her face low at his anus, her tongue on his anus, his scrotum hanging clear in front, her eyes up towards the lens", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no her kneeling behind him", "no her lying underneath him", "no scrotum between her mouth and his anus"] },
-        { id: "rim_seitlich", label: "Er auf allen vieren, sie liegt seitlich neben ihm", orte: LIEG, text: "he is on all fours, hips high, she lies on her side beside him with her head at his hip, her upper body propped on one elbow, her free hand lifting his near cheek, her face turned into him, her tongue on his anus, his scrotum hanging clear in front, her eyes up towards the lens", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no her lying underneath him", "no scrotum between her mouth and his anus", "no licking the scrotum instead"] },
-        { id: "rim_stuhl", label: "Er sitzt auf einem Stuhl, sie kniet unter ihm", orte: STUHL, text: "he sits on the chair at the seat edge with his thighs wide apart, she kneels on the floor under him, her upper body between his thighs, her head tipped back, her tongue on his anus, his shaft and scrotum hanging forward above her face, his pelvis, his shaft, his scrotum and her face all clearly in frame, her eyes up towards the lens", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no her kneeling in front instead of under", "no her head covering the scrotum", "no shaft out of frame", "no thigh between lens and contact"] },
+        { id: "rim_vier", label: "Er auf allen vieren, sie kniet hinter ihm", orte: LIEG, text: "he on all fours, chest lowered, back arched down, she kneels behind him between his calves, both hands pulling his cheeks wide apart, her face between them, eyes closed", haende: 2, gesicht: true, axes: [...A_DRITT], depthDefault: 2, neg: ["no penetration", "no hands of his in frame"] },
         { id: "rim_kante", label: "Er sitzt auf der Kante, sie kniet auf dem Boden", orte: KANTE, text: "he sits on the edge leaning back on one straight arm, legs spread wide, she kneels on the floor between his knees, head low, one hand on his thigh, her face turned up towards the lens", haende: 1, gesicht: true, axes: [...A_UNTEN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no straight back"] },
-        { id: "rim_bauch", label: "Er auf dem Bauch, sie liegt seitlich über ihm", orte: LIEG, text: "he lies flat on his stomach, face turned to the side, she lies half over him from the side, elbow propped, one hand lifting his cheek, her face turned into him, her tongue on his anus, his scrotum hanging clear in front, only her eyes towards the lens", haende: 0, gesicht: true, axes: [...A_UNTEN, ...A_DRITT], depthDefault: 1, neg: ["no lifting the whole hip"] },
+        { id: "rim_bauch", label: "Er auf dem Bauch, sie liegt seitlich über ihm", orte: LIEG, text: "he lies flat on his stomach, face turned to the side, she lies half over him from the side, elbow propped, one hand lifting his cheek, her face towards the camera", haende: 0, gesicht: true, axes: [...A_UNTEN, ...A_DRITT], depthDefault: 1, neg: ["no lifting the whole hip"] },
         { id: "rim_macro", label: "Makro, Zunge am Anus", orte: LIEG, text: "tight close-up on his anus and her tongue, cheeks held apart by her fingers, her chin just above the frame edge", haende: 0, axes: ["macro"], depthDefault: 2, neg: ["no full bodies", "no blur"] },
       ],
     },
@@ -1212,7 +1199,7 @@ export const ART = {
       ziel: "his anus",
       depthDefault: 2,
       tiefe: D_DILDO_HIM,
-      neg: ["dildo inserted base first", "no suction cup inside him", "no second toy"],
+      neg: ["no second toy", "no base hidden behind her fist"],
       stellungen: [
         { id: "ad_vier", label: "Er auf allen vieren, sie führt von hinten ein", orte: LIEG, text: "he on all fours, back arched, she kneels behind him holding the dildo by the base, the rounded tip towards him, one hand on his hip, her face beside his hip", haende: 2, gesicht: true, axes: [...A_DRITT], depthDefault: 2, neg: ["no dildo turned around"] },
         { id: "ad_ruecken", label: "Er auf dem Rücken, Beine hoch, sie kniet zwischen seinen Beinen", orte: LIEG, text: "he lies on his back, both knees pulled up and open, she kneels between his legs with the dildo tip towards him, base in her fist, her face above her hand", haende: 0, gesicht: true, axes: [...A_UNTEN, ...A_DRITT], depthDefault: 2, neg: ["no dildo upside down"] },
@@ -1235,24 +1222,5 @@ export const ART = {
         { id: "as_macro", label: "Makro, Übergang Gürtel und Körper", orte: LIEG, text: "tight close-up on the point where the strap-on enters his anus, the base against her pelvis, harness strap across her hip", haende: 0, axes: ["macro"], depthDefault: 3, neg: ["no full bodies", "no gap between base and pelvis"] },
       ],
     },
-  },
-
-  anal_ihr: {
-    label: "Rimming an ihr",
-    personen: [1, 3],
-    braucht: ["er", "sie"],
-    ziel: "her anus",
-    werkzeuge: null,
-    depthDefault: 1,
-    tiefe: D_ZUNGE_HER,
-    neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus"],
-    stellungen: [
-      { id: "rim_ihr", label: "Sie auf allen vieren, er kniet seitlich hinter ihr", orte: LIEG, text: "she is on all fours, hips high, back arched down, knees wide apart, he kneels beside her at her hip turned in towards her, both hands spreading her cheeks, his face between them, his tongue on her anus, her vulva visible below his mouth, her cheek turned towards the lens", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no her lying on her stomach", "no his cock in frame"] },
-      { id: "rim_ihr_seitlich", label: "Sie liegt auf der Seite, oberes Bein angezogen, er kniet hinter ihr", orte: LIEG, text: "she lies on her side, her top knee drawn up towards her chest, the lower leg straight, he kneels behind her at her hip, one hand lifting her top cheek, his face at her anus, his tongue on her anus, her vulva between her thighs below his mouth, her head turned back over her shoulder towards the lens", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no her on her back", "no second person"] },
-      { id: "rim_ihr_bauch", label: "Sie auf dem Bauch, Becken auf einem Kissen, er kniet dahinter", orte: LIEG, text: "she lies flat on her stomach, her hips raised on a pillow, her knees slightly apart, her cheek on the mattress turned towards the lens, he kneels behind her between her calves, both hands spreading her cheeks, his face between them, his tongue on her anus, her vulva visible below his mouth", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no her hips flat on the mattress"] },
-      { id: "rim_ihr_kante", label: "Sie liegt über der Bettkante, er kniet davor", orte: KANTE, text: "she lies face down over the edge of the bed, her hips at the edge, her legs hanging down outside, her arms folded in front, her cheek turned towards the lens, he kneels on the floor in front of the edge, both hands spreading her cheeks, his face between them, his tongue on her anus, her vulva visible below his mouth", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no her lying fully on the mattress"] },
-      { id: "rim_ihr_stuhl", label: "Sie sitzt vornüber auf dem Stuhl, er kniet dahinter", orte: STUHL, text: "she sits on the chair facing the backrest, chest and arms folded on the backrest, hips at the seat edge, knees apart, her cheek turned to the side towards the lens, he kneels on the floor behind the chair, both hands spreading her cheeks, his face between them, his tongue on her anus, her vulva visible below his mouth", haende: 1, gesicht: true, axes: [...A_DRITT], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no backrest between lens and contact"] },
-      { id: "rim_ihr_macro", label: "Nahaufnahme: Zunge am After", orte: LIEG, text: "extreme close-up of her anus, her cheeks spread by his hands, his mouth right at her, his tongue flat on the anus, her vulva just below in frame, wet skin, her lower back in the upper third", haende: 1, gesicht: false, axes: ["macro"], depthDefault: 1, neg: ["no his tongue at the vulva instead", "no tongue in the air", "no gap between his mouth and her anus", "no faces"] },
-    ],
   },
 };

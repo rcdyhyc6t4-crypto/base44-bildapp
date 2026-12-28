@@ -2,7 +2,7 @@
 import {
   ART, ANSCHNITT, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
   FERN_CAMERAS, FESSELN, FLUESSIG, GESICHT, GRENZE, HAENDE, HANDFESSELN, KAMERA_MAP,
-  KLEIDUNG, KOERPER, LEER, LOOKS, NEG_MAX, NEGACHSE, NEGDILDO, NEGFERN,
+  KLEIDUNG, KOERPER, LEER, LOOKS, NEG_MAX, NEGACHSE, NEGARM, NEGDILDO, NEGFERN,
   NEGFLUID, NEGHEIMLICH, NEGPENIS, NEGPOV, NEGREF, OHNE_FERN, ORTE, POV_ACHSEN,
   QUELLEN, SELF_CAMERAS, SOURCE_CAMERAS, STUHL, TIE, VON_OBEN, WEIT_CAMS,
   WEIT_FERN, WINKEL, ART_ORDER,
@@ -21,11 +21,9 @@ const ART_SAFE = new Proxy(ART, {
 
 export { ART_SAFE as ART };
 
-// Von oben verdeckt nur der eigene Körper. Bei allem, was oben vor dem Gesicht
-// passiert, liegt nichts davor, dort bleibt die erste Stufe wählbar.
 const SPUERBAR = [
-  "vag", "reiten", "doggy", "anal", "stehen_bett", "zwei_maenner",
-  "anal_ihm", "anal_ihr",
+  "vag", "reiten", "doggy", "anal", "solo", "hand", "oral", "lecken",
+  "fingern", "dildo", "brueste", "schenkel", "stehen_bett", "zwei_maenner", "anal_ihm",
 ];
 const EINDRINGT = ["vag", "reiten", "doggy", "anal", "stehen_bett", "zwei_maenner"];
 const MIT_PENIS = [
@@ -33,23 +31,6 @@ const MIT_PENIS = [
   "stehen_bett", "zwei_maenner",
 ];
 const MIT_TOY = ["dildo", "solo"];
-
-// Was bei einer Aufnahme von oben das Motiv ist. Jede Gruppe hat ihre eigene
-// Bildfassung, damit das Motiv im Bild bleibt und das Gesicht oben steht.
-const MOTIV = {
-  schaft: ["oral", "hand", "brueste", "schenkel"],
-  zunge: ["lecken", "anal_ihr"],
-  finger: ["fingern"],
-  toy: ["dildo", "solo"],
-};
-
-function motivVon(art) {
-  if (!art) return null;
-  for (const [gruppe, liste] of Object.entries(MOTIV)) {
-    if (liste.includes(art)) return gruppe;
-  }
-  return null;
-}
 
 // Diese neun Fehlerbilder stehen immer vorn im Negativ.
 export const NEG_BASIS = [
@@ -153,6 +134,11 @@ function haendeBelegt(wahl) {
   return (poseVon(wahl)?.haende ?? 0) >= 2;
 }
 
+// Nur Arm und Hand von ihm im Bild: dann hält er das Werkzeug.
+function nurArm(wahl) {
+  return Boolean(poseVon(wahl)?.arm);
+}
+
 function tiefenListe(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
@@ -194,7 +180,7 @@ function werkzeugArt(wahl) {
   if (a === "hand") return "hand";
   if (a === "brueste") return "brust";
   if (a === "schenkel") return "schenkel";
-  if (a === "lecken" || a === "anal_ihr") return "zunge";
+  if (a === "lecken") return "zunge";
   if (a === "fingern") return "finger";
   if (a === "dildo") return "dildo";
   if (a === "solo") return wahl?.werkzeug === "toy" ? "dildo" : "finger";
@@ -239,6 +225,9 @@ export function orteFuer(wahl) {
   return ORTE.filter((o) => moeglich.has(o));
 }
 
+// Was das Bild zeigen kann. Bei Gesichtspflicht bleibt nur, was ihr Gesicht
+// trägt, bei Makro nur der Kontakt, bei weiten Winkeln fällt der Kontakt weg.
+// Ein Bild mit seinem Gesicht fällt bei Selbstaufnahme weg.
 export function bildFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
@@ -255,6 +244,8 @@ export function bildFuer(wahl) {
   });
 }
 
+// Kontakt-Ausschnitt nur, wenn kein Gesicht zu sehen ist. Sonst widerspricht
+// "no faces" dem Gesichtssatz.
 export function anschnittFuer(wahl) {
   const b = bildSatz(wahl);
   const pflicht = gesichtPflicht(wahl);
@@ -294,6 +285,7 @@ export function gesichtFuer(wahl) {
   return GESICHT;
 }
 
+// Hände: bei Fesselung oder zwei belegten Händen bleibt nur frei.
 export function haendeFuer(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") return ["frei"];
   const belegt = poseVon(wahl)?.haende ?? 0;
@@ -405,14 +397,30 @@ function anschnittText(wahl) {
   return ANSCHNITT_TEXT[crop]?.[g] ?? "";
 }
 
+// Der Winkeltext folgt der Achse. Liegt der Kontakt hinten, steht die Kamera
+// hinter ihr und über der Hüfte, sonst liegt der Schenkel davor und man sieht
+// nichts. Beim Rimming geht sie über ihre Schulter.
 function camText(wahl) {
   const cam = CAMS[wahl?.kamera];
   if (!cam) return "";
   if (wahl?.quelle === 2) return cam.fern ?? cam.winkel ?? "";
-  const motiv = motivVon(wahl?.art);
-  if (motiv && cam["mund_" + motiv]) return cam["mund_" + motiv];
+  const pose = poseVon(wahl);
+  const hinten = (pose?.axes ?? []).includes("hinten");
+  if (wahl?.kamera !== "macro") {
+    if (wahl?.art === "anal_ihm" && cam.rim) return cam.rim;
+    if (hinten && cam.hinten) return cam.hinten;
+  }
   const solo = [0, 3, 4].includes(bildSatz(wahl)?.refs ?? -1);
   return solo ? cam.solo : cam.winkel;
+}
+
+// Flüssigkeit braucht ihren Ursprung im Text, sonst landet sie am offenen Mund.
+function fluidSatz(wert) {
+  if (wert === "Squirt, wenig") return "thin jet of squirt out of her urethra between the labia, running downward, short strands only";
+  if (wert === "Squirt, mittel") return "clear jet of squirt out of her urethra between the labia, running downward, moderate amount, short strands only";
+  if (wert === "Sperma, wenig") return "a little cum in thin milky strands where he pulled out, short strands only";
+  if (wert === "Sperma, mittel") return "cum in thin milky strands on her skin where he pulled out, moderate, short strands only";
+  return "a little squirt out of her urethra between the labia and thin cum strands where he pulled out, short strands only";
 }
 
 // ---------- Aufräumen ----------
@@ -475,6 +483,7 @@ export function bereinige(wahl) {
   if (w.bild && !bilder.some((b) => b.id === w.bild)) w.bild = null;
   if (!w.bild) w.bild = bilder[0]?.id ?? null;
 
+  // Aus der Ferne gibt es keinen Ausschnitt, die Totale ist Pflicht.
   if (w.quelle === 2 && w.kamera !== "macro") {
     w.anschnitt = null;
     const weit = bildFuer(w).find((b) => b.crop === "ganz");
@@ -564,9 +573,11 @@ function refsText(wahl) {
   const eng = anschnittId(wahl) !== "ganz";
   const fern = wahl?.quelle === 2;
   const duo = Boolean(artVon(wahl)?.braucht?.includes("er"));
+  // Er hält das Werkzeug: dann ist von ihm nur Arm und Hand im Bild.
+  const arm = nurArm(wahl) && !fern;
   switch (b.refs) {
     case 0:
-      return "exactly one woman in frame, nobody else visible";
+      return arm ? "one woman in frame, of him only one hand and forearm at the frame edge" : "exactly one woman in frame, nobody else visible";
     case 1:
       if (eng) return "one woman and one man, tightly framed";
       return fern
@@ -580,6 +591,7 @@ function refsText(wahl) {
     case 3:
       return "one man in frame, his head out of frame";
     case 4:
+      if (arm) return "one woman in frame, of him only one hand and forearm at the frame edge";
       return duo
         ? "one woman in frame, of him only the pelvis and thighs at the frame border"
         : "exactly one woman in frame, nobody else visible";
@@ -588,6 +600,7 @@ function refsText(wahl) {
   }
 }
 
+// Kürzt an der letzten Wortgrenze, damit nichts mitten im Wort abreißt.
 function schneide(text, max) {
   if (text.length <= max) return text;
   const roh = text.slice(0, max);
@@ -596,6 +609,7 @@ function schneide(text, max) {
   return basis.replace(/[\s,.;:]+$/, "");
 }
 
+// Kürzt an der letzten Listengrenze, damit kein halber Eintrag stehen bleibt.
 function schneideListe(text, max) {
   if (text.length <= max) return text;
   const roh = text.slice(0, max);
@@ -609,75 +623,35 @@ function schliesse(text) {
   return /[.!?]$/.test(t) ? t : t.replace(/[\s,;:]+$/, "") + ".";
 }
 
-// Anker für die Aufnahme von oben. Motiv bleibt im Bild, Gesicht steht oben.
-function oberSatz(wahl, motiv) {
-  const gesicht = "her face large in the upper half and tipped back, her eyes up into the lens, her mouth open, her knees up beside the frame edge";
-  switch (motiv) {
-    case "schaft":
-      return [
-        "his shaft stays fully in frame and is held by his own free hand around the base, the glans and the contact with her are the sharpest thing in the picture",
-        gesicht,
-        wahl?.art === "oral"
-          ? "the glans touching her tongue, her tongue out between her teeth"
-          : "her fist closed around the shaft, the glans clear above her fist",
-      ];
-    case "zunge":
-      return [
-        "his tongue touches her vulva itself, not the air and not her thigh, his own hand holds her labia apart, his head stays partly in frame along the bottom edge",
-        gesicht,
-      ];
-    case "finger":
-      return [
-        "his fingers stay fully in frame and work at her, his own other hand holds her labia apart, the contact is the sharpest thing in the picture",
-        gesicht,
-      ];
-    case "toy":
-      return [
-        "the toy stays fully in frame, the rounded tip at her, the base and his fist at the bottom edge, his own other hand holds her labia apart, the contact is the sharpest thing in the picture",
-        gesicht,
-      ];
-    default:
-      return [];
-  }
-}
-
 export function buildPrompt(wahl) {
   const fest = [];
   const weich = [];
   const fern = wahl?.quelle === 2;
-  const motiv = motivVon(wahl?.art);
-  const oben = Boolean(motiv) && Boolean(wahl?.kamera) && POV_ACHSEN.includes(wahl.kamera);
 
+  // 1. Kamera, Höhe, Neigung, Bildrand-Anker
   const cam = camText(wahl);
   fest.push(fern
     ? `amateur photo, shot on a phone from a distance, nobody holding it, camera ${cam}`
     : `amateur phone photo, shot handheld, camera ${cam}`);
 
+  // 2. Vertikale Achse und Rollen
   const art = artVon(wahl);
   const pose = poseVon(wahl);
   if (pose) fest.push(pose.text);
   else if (art) fest.push("no fixed position, the whole body stays in frame");
 
+  // 3. Kontakt, Auflage und echte Verdeckung
   const tiefe = tiefeSatz(wahl);
   if (tiefe) fest.push(`contact: ${mitZiel(tiefe[2], wahl)}`);
 
-  if (wahl?.art === "anal_ihm" && wahl?.werkzeug === "zunge") {
-    fest.push("her tongue touches the anus itself, not the scrotum and not the skin around it, his scrotum hangs clear in front");
-  }
-
-  if (wahl?.art === "anal_ihr") {
-    fest.push("his tongue touches the anus itself, not the perineum and not the vulva below, her cheeks held apart by his hands, his chin against her, no gap between his mouth and her anus");
-  }
-
-  if (oben) {
-    for (const satz of oberSatz(wahl, motiv)) fest.push(satz);
-  }
-
+  // 4. Anatomische Trennung
   fest.push("clear light edge and contact shadow where skin meets skin, limbs stay separate");
 
+  // Danach Personen, Körper, Metadaten
   const refs = refsText(wahl);
   if (refs) fest.push(refs);
 
+  // Körper aus der Vorlage, nicht aus dem Modellgedächtnis.
   const koerper = koerperSatz(wahl);
   if (koerper) fest.push(koerper);
   if (wahl?.koerper) fest.push(`body: ${en(wahl.koerper)}`);
@@ -693,8 +667,9 @@ export function buildPrompt(wahl) {
   else if (fesselWert) fest.push(`restraint: ${en(fesselWert)}`);
   else if (wahl?.haende && wahl.haende !== "frei") fest.push(`his hand: ${en(wahl.haende)}`);
 
+  // Flüssigkeit mit Ursprung, sonst landet sie am offenen Mund.
   if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") {
-    fest.push(`${en(wahl.fluessigkeit)}, short strands only`);
+    fest.push(fluidSatz(wahl.fluessigkeit));
   }
 
   const framing = anschnittText(wahl);
@@ -712,6 +687,11 @@ export function buildPrompt(wahl) {
     if (b.sein) fest.push("both faces inside the frame");
     else if (b.ihr && b.refs !== 0) fest.push("her face inside the frame, his head out of frame");
     else if (b.refs === 3) fest.push("his body only, his head out of frame");
+  }
+
+  // Er hält das Werkzeug: sein Kopf bleibt draußen, nur der Arm ist da.
+  if (nurArm(wahl) && !fern) {
+    fest.push("of him only the hand and forearm at the frame edge, his head and chest out of frame");
   }
 
   if (wahl?.aufnahme === "heimlich") {
@@ -743,35 +723,6 @@ export function buildPrompt(wahl) {
   return schliesse(text);
 }
 
-// Negative passend zum Motiv. Was oben im Bild bleiben muss, wird verboten
-// wegzufallen.
-function oberNeg(motiv) {
-  const basis = [
-    "no her face turned away",
-    "no her head below the frame centre",
-    "no belly filling the frame",
-    "no closed mouth",
-  ];
-  switch (motiv) {
-    case "schaft":
-      return ["no shaft out of frame", "no hand hiding the glans", ...basis];
-    case "zunge":
-      return [
-        "no tongue in the air",
-        "no tongue on her thigh",
-        "no his head out of frame",
-        "no vulva hidden behind his head",
-        ...basis,
-      ];
-    case "finger":
-      return ["no hand out of frame", "no fingers hidden behind his head", ...basis];
-    case "toy":
-      return ["no toy out of frame", "no tip outside her body", ...basis];
-    default:
-      return basis;
-  }
-}
-
 export function buildNegative(wahl) {
   const art = artVon(wahl);
   const pose = poseVon(wahl);
@@ -779,16 +730,25 @@ export function buildNegative(wahl) {
   const b = bildSatz(wahl);
   const g = gesichtSatz(wahl);
   const crop = anschnittId(wahl);
-  const motiv = motivVon(wahl?.art);
-  const oben = Boolean(motiv) && Boolean(wahl?.kamera) && POV_ACHSEN.includes(wahl.kamera);
   const teile = [...NEG_BASIS, ...NEGREF];
 
+  // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
+  // Körper aus der Vorlage halten, Schamhaar verbieten.
   if (mannImBild(wahl)) {
     teile.push("no pubic hair", "no hair on shaft or scrotum", "no generic body");
   }
   if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
+
+  // Werkzeug zuerst: Penis und Ersatzteile fallen sonst nicht schnell genug.
+  if (
+    MIT_TOY.includes(wahl?.art)
+    || (wahl?.art === "anal_ihm" && ["toy", "strap"].includes(wahl?.werkzeug))
+  ) {
+    teile.push(...NEGDILDO);
+  }
+  if (pose?.arm) teile.push(...NEGARM);
 
   if (art?.neg) teile.push(...art.neg);
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
@@ -799,12 +759,6 @@ export function buildNegative(wahl) {
   if (g?.neg) teile.push(...g.neg);
 
   if (tiefe) teile.push(...NEGACHSE);
-  if (
-    MIT_TOY.includes(wahl?.art)
-    || (wahl?.art === "anal_ihm" && ["toy", "strap"].includes(wahl?.werkzeug))
-  ) {
-    teile.push(...NEGDILDO);
-  }
 
   if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
     teile.push(...NEGPENIS);
@@ -813,13 +767,13 @@ export function buildNegative(wahl) {
   if (wahl?.quelle === 2) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
 
+  // Hältst du selbst, kann dein Kopf nicht mit im Bild sein.
   if (!seinImBild(wahl) && b?.sein) teile.push("no his own head in frame");
 
+  // Bei Anal bei ihm darf nicht der Hintern das Bild übernehmen.
   if (wahl?.art === "anal_ihm" && wahl?.kamera !== "macro") {
     teile.push("no backside filling the whole frame", "no extreme foreshortening of the whole lower body");
   }
-
-  if (oben) teile.push(...oberNeg(motiv));
 
   if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
@@ -834,6 +788,7 @@ export function buildNegative(wahl) {
   return text;
 }
 
+// Genau zwei Zeilen, so wie der Compiler sie braucht.
 export function compiliere(wahl) {
   return `POS: ${buildPrompt(wahl)}\nNEG: ${buildNegative(wahl)}`;
 }
