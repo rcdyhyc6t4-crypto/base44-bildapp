@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Loader2, UserPlus } from "lucide-react";
+import { Folder, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-// Ein Bild einer Person zuordnen: die Zuordnung ist das Referenz-Set ihres Namens.
+// Ein Bild in den Ordner einer Person legen. Das ändert nichts an den
+// Referenzfotos: die werden getrennt markiert.
 export default function PersonPicker({ assetId, sets = [], onChanged, label = "Person" }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
@@ -19,7 +20,7 @@ export default function PersonPicker({ assetId, sets = [], onChanged, label = "P
     try {
       await base44.entities.IdentitySet.update(set.id, { asset_ids: next });
       onChanged?.();
-      toast.success(inside ? `Aus „${set.name}" entfernt.` : `Gehört jetzt zu „${set.name}".`);
+      toast.success(inside ? `Aus dem Ordner „${set.name}" entfernt.` : `Liegt jetzt im Ordner „${set.name}".`);
     } catch {
       toast.error("Die Zuordnung hat nicht geklappt. Bitte nochmal versuchen.");
     } finally {
@@ -32,10 +33,10 @@ export default function PersonPicker({ assetId, sets = [], onChanged, label = "P
     if (!trimmed) return toast.error("Bitte erst einen Namen eingeben.");
     setBusy(true);
     try {
-      await base44.entities.IdentitySet.create({ name: trimmed, kind, asset_ids: [assetId], is_default: false });
+      await base44.entities.IdentitySet.create({ name: trimmed, kind, asset_ids: [assetId], ref_ids: [], is_default: false });
       setName("");
       onChanged?.();
-      toast.success(`Person „${trimmed}" angelegt.`);
+      toast.success(`Ordner „${trimmed}" angelegt.`);
     } catch {
       toast.error("Die Person konnte nicht angelegt werden. Bitte nochmal versuchen.");
     } finally {
@@ -58,6 +59,7 @@ export default function PersonPicker({ assetId, sets = [], onChanged, label = "P
               disabled={busy}
               onClick={() => toggle(set)}
             >
+              <Folder />
               {set.name}
               {inside ? " ✓" : ""}
             </Button>
@@ -65,6 +67,9 @@ export default function PersonPicker({ assetId, sets = [], onChanged, label = "P
         })}
         {!sets.length && <span className="text-[12px] text-muted-foreground">Noch keine Person angelegt.</span>}
       </div>
+      <p className="text-[11px] text-muted-foreground">
+        Zuordnen legt das Bild nur in den Ordner. Referenzfoto wird es erst über die Marke.
+      </p>
       <div className="flex flex-wrap gap-1.5">
         <Input
           value={name}

@@ -117,15 +117,18 @@ function vulvaImBild(wahl) {
   return ["ganz", "kontakt"].includes(anschnittId(wahl)) && b.refs !== 3;
 }
 
+// Körper ausschließlich aus den Referenzen, die für diesen Lauf gewählt sind.
+// Ein Bild, das nur einer Person zugeordnet ist, zählt nicht mit.
 function koerperSatz(wahl) {
   const mann = mannImBild(wahl);
   const vulva = vulvaImBild(wahl);
   if (!mann && !vulva) return "";
+  const quelle = "only from the reference images picked for this run, not from other photos of her";
   if (mann && vulva) {
-    return "bodies and skin from the references, both shaved smooth, shaft, scrotum, pubis and vulva hairless";
+    return `bodies and skin ${quelle}, both shaved smooth, shaft, scrotum, pubis and vulva hairless`;
   }
-  if (mann) return "body and skin from the reference, both shaved smooth, shaft, scrotum and pubis hairless";
-  return "body and skin from the reference, shaved smooth, vulva hairless";
+  if (mann) return `body and skin ${quelle}, both shaved smooth, shaft, scrotum and pubis hairless`;
+  return `body and skin ${quelle}, shaved smooth, vulva hairless`;
 }
 
 function haendeBelegt(wahl) {
@@ -137,6 +140,15 @@ function haendeBelegt(wahl) {
 // Nur Arm und Hand von ihm im Bild: dann hält er das Werkzeug.
 function nurArm(wahl) {
   return Boolean(poseVon(wahl)?.arm);
+}
+
+// Liegt der Kontakt hinten? Dann steht die Kamera hinter ihr, sonst liegt der
+// Schenkel davor. Rimming bekommt den Schulterwinkel.
+function lageVon(wahl) {
+  const pose = poseVon(wahl);
+  if (!pose) return "";
+  if (wahl?.art === "anal_ihm") return "rim";
+  return (pose.axes ?? []).includes("hinten") ? "hinten" : "";
 }
 
 function tiefenListe(wahl) {
@@ -227,14 +239,17 @@ export function orteFuer(wahl) {
 
 // Was das Bild zeigen kann. Bei Gesichtspflicht bleibt nur, was ihr Gesicht
 // trägt, bei Makro nur der Kontakt, bei weiten Winkeln fällt der Kontakt weg.
-// Ein Bild mit seinem Gesicht fällt bei Selbstaufnahme weg.
+// Ein Bild mit seinem Gesicht fällt bei Selbstaufnahme weg, ein Bild nur mit
+// seinem Körper bei gehaltener Hand.
 export function bildFuer(wahl) {
   const art = artVon(wahl);
   if (!art) return [];
+  const pose = poseVon(wahl);
   const pflicht = gesichtPflicht(wahl);
   const eigener = Boolean(wahl?.anschnitt);
   return BILD.filter((b) => {
     if (art.personen && !art.personen.includes(b.refs)) return false;
+    if (pose?.arm && b.refs === 3) return false;
     if (b.sein && !seinImBild(wahl)) return false;
     if (pflicht && !b.ihr) return false;
     if (eigener) return true;
@@ -334,6 +349,16 @@ export function kamerasFuer(wahl) {
   return list;
 }
 
+// Welche Lage der gewählte Winkel gerade hat: hinten, rim oder normal. Das
+// steuert Beschriftung und Schaubild.
+export function lageFuer(wahl) {
+  const cam = CAMS[wahl?.kamera];
+  if (!cam) return "";
+  const lage = lageVon(wahl);
+  if (!lage || wahl?.kamera === "macro") return "";
+  return cam[lage] ? lage : "";
+}
+
 export function tiefeFuer(wahl) {
   const vonOben = VON_OBEN.includes(wahl?.kamera) && SPUERBAR.includes(wahl?.art);
   const text = LOCK[werkzeugArt(wahl)] ?? LOCK.penis;
@@ -397,19 +422,15 @@ function anschnittText(wahl) {
   return ANSCHNITT_TEXT[crop]?.[g] ?? "";
 }
 
-// Der Winkeltext folgt der Achse. Liegt der Kontakt hinten, steht die Kamera
+// Der Winkeltext folgt der Lage. Liegt der Kontakt hinten, steht die Kamera
 // hinter ihr und über der Hüfte, sonst liegt der Schenkel davor und man sieht
 // nichts. Beim Rimming geht sie über ihre Schulter.
 function camText(wahl) {
   const cam = CAMS[wahl?.kamera];
   if (!cam) return "";
   if (wahl?.quelle === 2) return cam.fern ?? cam.winkel ?? "";
-  const pose = poseVon(wahl);
-  const hinten = (pose?.axes ?? []).includes("hinten");
-  if (wahl?.kamera !== "macro") {
-    if (wahl?.art === "anal_ihm" && cam.rim) return cam.rim;
-    if (hinten && cam.hinten) return cam.hinten;
-  }
+  const lage = lageFuer(wahl);
+  if (lage && cam[lage]) return cam[lage];
   const solo = [0, 3, 4].includes(bildSatz(wahl)?.refs ?? -1);
   return solo ? cam.solo : cam.winkel;
 }
@@ -579,6 +600,7 @@ function refsText(wahl) {
     case 0:
       return arm ? "one woman in frame, of him only one hand and forearm at the frame edge" : "exactly one woman in frame, nobody else visible";
     case 1:
+      if (arm) return "one woman in frame, of him only one hand and forearm at the frame edge";
       if (eng) return "one woman and one man, tightly framed";
       return fern
         ? "one woman and one man, both fully visible head to feet"
@@ -735,13 +757,15 @@ export function buildNegative(wahl) {
   // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
-  // Körper aus der Vorlage halten, Schamhaar verbieten.
+  // Körper aus der Vorlage halten, Schamhaar verbieten. „Other photos" meint
+  // die zugeordneten Bilder, die nicht als Referenz gewählt sind.
   if (mannImBild(wahl)) {
-    teile.push("no pubic hair", "no hair on shaft or scrotum", "no generic body");
+    teile.push("no pubic hair", "no hair on shaft or scrotum", "no body from other photos");
   }
   if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
 
-  // Werkzeug zuerst: Penis und Ersatzteile fallen sonst nicht schnell genug.
+  // Was am lautesten schiefgeht, steht vorn: Werkzeug statt Penis, fremder
+  // Mann im Bild, Geometrie, Flüssigkeit am falschen Ort.
   if (
     MIT_TOY.includes(wahl?.art)
     || (wahl?.art === "anal_ihm" && ["toy", "strap"].includes(wahl?.werkzeug))
@@ -749,6 +773,8 @@ export function buildNegative(wahl) {
     teile.push(...NEGDILDO);
   }
   if (pose?.arm) teile.push(...NEGARM);
+  if (tiefe) teile.push(...NEGACHSE);
+  if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") teile.push(...NEGFLUID);
 
   if (art?.neg) teile.push(...art.neg);
   if (wahl?.werkzeug && art?.[wahl.werkzeug]?.neg) teile.push(...art[wahl.werkzeug].neg);
@@ -758,11 +784,11 @@ export function buildNegative(wahl) {
   if (crop && ANSCHNITT_NEG[crop]) teile.push(...ANSCHNITT_NEG[crop]);
   if (g?.neg) teile.push(...g.neg);
 
-  if (tiefe) teile.push(...NEGACHSE);
-
   if (tiefe && stufeIndex(wahl) > 0 && EINDRINGT.includes(wahl?.art)) {
     teile.push(...NEGPENIS);
   }
+
+  if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
 
   if (wahl?.quelle === 2) teile.push(...NEGFERN);
   else if (wahl?.kamera && POV_ACHSEN.includes(wahl.kamera)) teile.push(...NEGPOV);
@@ -774,10 +800,6 @@ export function buildNegative(wahl) {
   if (wahl?.art === "anal_ihm" && wahl?.kamera !== "macro") {
     teile.push("no backside filling the whole frame", "no extreme foreshortening of the whole lower body");
   }
-
-  if (wahl?.kamera && CAMS[wahl.kamera]?.neg) teile.push(...CAMS[wahl.kamera].neg);
-
-  if (wahl?.fluessigkeit && wahl.fluessigkeit !== "kein") teile.push(...NEGFLUID);
 
   if (wahl?.aufnahme === "heimlich") {
     teile.push(...NEGHEIMLICH.filter((n) => !(g?.id?.startsWith("kamera") && n.includes("eye contact"))));

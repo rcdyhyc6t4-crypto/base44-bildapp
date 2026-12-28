@@ -6,12 +6,12 @@ import {
   ART, BLOECKE, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
   buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
-  quellenFuer,
+  lageFuer, quellenFuer,
   kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v37";
+const SPEICHER = "baukasten_wahl_v38";
 
 // Reihenfolge wie die Felder. Alles unter einem Feld darf sich mitändern,
 // alles darüber bleibt unberührt.
@@ -21,6 +21,8 @@ const FELDER = [
   "fluessigkeit", "licht", "zusatz",
 ];
 
+// Jeder Winkel hat drei Fassungen: normal, hinten und über die Schulter.
+// Welche gilt, entscheidet die Lage der Haltung.
 const KAMERA_TEXT = {
   pov: {
     kurz: "aus der Hand, nach vorn",
@@ -29,6 +31,8 @@ const KAMERA_TEXT = {
   pov_bauch: {
     kurz: "aus der Hand, von oben herab",
     so: "Du hältst über ihr und siehst von oben auf sie herab. Ihr Gesicht oben im Bild, nach oben gekippt, Blick zu dir. Was gerade passiert, direkt darunter. Dein Körper dunkel am unteren Rand.",
+    hintenKurz: "aus der Hand, über ihren Rücken",
+    hinten: "Du hältst über deiner eigenen Hüfte und siehst ihr über den Rücken nach. Ihr Rücken läuft nach oben, der Kontakt darunter, ihr Gesicht dreht sich über die Schulter zu dir. Dein Unterarm am unteren Rand.",
   },
   macro: {
     kurz: "ganz nah, nur die Stelle",
@@ -37,6 +41,10 @@ const KAMERA_TEXT = {
   cam_third: {
     kurz: "jemand filmt, von der Seite",
     so: "Von der Seite auf Augenhöhe, leicht schief, wie schnell mitgefilmt. Beide im Bild, nichts gestellt.",
+    hintenKurz: "jemand filmt, hinter ihr",
+    hinten: "Jemand steht hinter ihr, das Handy etwas über ihrer Hüfte und sieht ihr über den Rücken nach. Ihr Rücken und der Kontakt im Bild, ihr Gesicht über die Schulter. Von ihm nur Arm und Hand.",
+    rimKurz: "jemand filmt, über die Schulter",
+    rim: "Jemand steht hinter ihr und filmt ihr über die Schulter. Ihr Kopf unten, ihre Hände und was sie tun im Bild, seine Hüfte dahinter.",
   },
   fern: {
     kurz: "Handy steht, frontal versetzt",
@@ -73,13 +81,19 @@ const KAMERA_FUENF = {
   fern_seitlich: "fern",
 };
 
-const MOTIV = {
-  oral: "schaft",
+// Was am Kontakt zu sehen ist. Bei Anal bei ihm hängt es am Werkzeug.
+const MOTIV_FEST = {
+  vag: "schaft",
+  reiten: "schaft",
+  doggy: "schaft",
+  anal: "schaft",
+  stehen_bett: "schaft",
+  zwei_maenner: "schaft",
   hand: "schaft",
   brueste: "schaft",
   schenkel: "schaft",
+  oral: "mund",
   lecken: "zunge",
-  anal_ihr: "zunge",
   fingern: "finger",
   dildo: "toy",
   solo: "toy",
@@ -115,7 +129,107 @@ function Leinwand({ children }) {
   );
 }
 
-function KameraBild({ id, motiv }) {
+// Kontaktmarke: Schaft, Zunge, Finger oder Toy an der Stelle.
+function Motiv({ motiv }) {
+  if (motiv === "schaft") {
+    return (
+      <>
+        <line x1="4" y1="74" x2="44" y2="66" stroke={DUNKEL} strokeWidth="4" />
+        <circle cx="43" cy="66" r="5" fill="none" stroke={DUNKEL} strokeWidth="2" />
+      </>
+    );
+  }
+  if (motiv === "zunge") {
+    return (
+      <>
+        <circle cx="50" cy="78" r="7" fill={DUNKEL} />
+        <line x1="50" y1="72" x2="50" y2="66" stroke={GRAU} strokeWidth="3" />
+      </>
+    );
+  }
+  if (motiv === "finger") {
+    return (
+      <>
+        <line x1="42" y1="88" x2="49" y2="68" stroke={DUNKEL} strokeWidth="3" />
+        <line x1="47" y1="88" x2="51" y2="68" stroke={DUNKEL} strokeWidth="3" />
+      </>
+    );
+  }
+  if (motiv === "toy") {
+    return (
+      <>
+        <line x1="50" y1="96" x2="50" y2="72" stroke={DUNKEL} strokeWidth="5" />
+        <circle cx="50" cy="70" r="4" fill={DUNKEL} />
+      </>
+    );
+  }
+  if (motiv === "mund") {
+    return (
+      <>
+        <ellipse cx="50" cy="72" rx="9" ry="5" fill={DUNKEL} />
+        <line x1="50" y1="96" x2="50" y2="76" stroke={DUNKEL} strokeWidth="5" />
+      </>
+    );
+  }
+  return null;
+}
+
+function KameraBild({ id, motiv, lage }) {
+  // Hinten: Kamera hinter ihr, Blick über den Rücken, ihr Gesicht über die
+  // Schulter. Von ihm nur Arm und Hand.
+  if (lage === "hinten") {
+    const oben = id === "pov_bauch" ? "hand" : "fremd";
+    return (
+      <Leinwand>
+        {oben === "hand" ? (
+          <>
+            <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
+            <rect x="44" y="8" width="12" height="16" rx="4" fill={DUNKEL} />
+          </>
+        ) : (
+          <>
+            <rect x="1" y="0" width="10" height="16" rx="2" fill={TINTE} />
+            <line x1="13" y1="9" x2="34" y2="22" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+            <path d="M39 24 l-9 1 l4 -8 z" fill={TINTE} />
+          </>
+        )}
+        {/* ihr Rücken von hinten, nach oben schmaler */}
+        <path d="M36 118 q14 -22 14 -52 q0 -18 -10 -26 q10 -6 20 0 q10 8 10 26 q0 30 14 52 z" fill={GRAU} />
+        {/* Gesicht über die Schulter */}
+        <ellipse cx="50" cy="42" rx="11" ry="12" fill={GRAU} transform="rotate(18 50 42)" />
+        <ellipse cx="54" cy="40" rx="2" ry="1.4" fill={DUNKEL} />
+        <ellipse cx="54" cy="46" rx="2.5" ry="1.6" fill={DUNKEL} />
+        {/* Kontakt */}
+        <ellipse cx="50" cy="82" rx="7" ry="6" fill={DUNKEL} />
+        <Motiv motiv={motiv} />
+        {/* sein Arm von unten */}
+        <rect x="42" y="118" width="9" height="22" rx="4" fill={DUNKEL} transform="rotate(-12 46 128)" />
+      </Leinwand>
+    );
+  }
+
+  // Über die Schulter: ihr Kopf unten, ihre Hände und das Motiv, seine Hüfte dahinter.
+  if (lage === "rim") {
+    return (
+      <Leinwand>
+        <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
+        <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+        <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
+        {/* seine Hüfte oben */}
+        <rect x="34" y="4" width="46" height="44" rx="18" fill={DUNKEL} />
+        <ellipse cx="58" cy="40" rx="9" ry="7" fill={TINTE} />
+        {/* ihr Kopf unten, über die Schulter gedreht */}
+        <ellipse cx="40" cy="106" rx="16" ry="18" fill={GRAU} />
+        <ellipse cx="46" cy="102" rx="2.4" ry="1.6" fill={DUNKEL} />
+        <ellipse cx="46" cy="110" rx="3" ry="2" fill={DUNKEL} />
+        {/* ihre Hände am Kontakt */}
+        <line x1="40" y1="86" x2="52" y2="58" stroke={GRAU} strokeWidth="5" />
+        <line x1="58" y1="88" x2="62" y2="56" stroke={GRAU} strokeWidth="5" />
+        <Motiv motiv={motiv} />
+      </Leinwand>
+    );
+  }
+
   if (id === "pov") {
     return (
       <Leinwand>
@@ -139,30 +253,7 @@ function KameraBild({ id, motiv }) {
         <rect x="33" y="44" width="34" height="46" rx="12" fill={GRAU} />
         <rect x="30" y="118" width="40" height="18" rx="9" fill={DUNKEL} />
         <circle cx="50" cy="66" r="5" fill={DUNKEL} />
-        {motiv === "schaft" && (
-          <>
-            <line x1="4" y1="74" x2="44" y2="66" stroke={DUNKEL} strokeWidth="4" />
-            <circle cx="43" cy="66" r="5" fill="none" stroke={DUNKEL} strokeWidth="2" />
-          </>
-        )}
-        {motiv === "zunge" && (
-          <>
-            <circle cx="50" cy="78" r="7" fill={DUNKEL} />
-            <line x1="50" y1="72" x2="50" y2="66" stroke={GRAU} strokeWidth="3" />
-          </>
-        )}
-        {motiv === "finger" && (
-          <>
-            <line x1="42" y1="88" x2="49" y2="68" stroke={DUNKEL} strokeWidth="3" />
-            <line x1="47" y1="88" x2="51" y2="68" stroke={DUNKEL} strokeWidth="3" />
-          </>
-        )}
-        {motiv === "toy" && (
-          <>
-            <line x1="50" y1="96" x2="50" y2="72" stroke={DUNKEL} strokeWidth="5" />
-            <circle cx="50" cy="70" r="4" fill={DUNKEL} />
-          </>
-        )}
+        <Motiv motiv={motiv} />
       </Leinwand>
     );
   }
@@ -368,6 +459,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
     () => [...new Set(kamerasFuer(wahl).map((a) => KAMERA_FUENF[a] ?? a))],
     [wahl]
   );
+  const lage = useMemo(() => lageFuer(wahl), [wahl]);
   const tiefen = useMemo(() => {
     const roh = tiefeFuer(wahl);
     const offenT = roh.filter((t) => !t.gesperrt);
@@ -386,7 +478,14 @@ export default function PromptBaukasten({ onTake, onClose }) {
     [schnitte]
   );
 
-  const motiv = MOTIV[wahl.art] ?? null;
+  // Bei Anal bei ihm hängt das Motiv am Werkzeug, sonst an der Handlung.
+  const motiv = useMemo(() => {
+    if (wahl.art !== "anal_ihm") return MOTIV_FEST[wahl.art] ?? null;
+    if (wahl.werkzeug === "zunge") return "zunge";
+    if (wahl.werkzeug === "finger") return "finger";
+    if (wahl.werkzeug === "toy" || wahl.werkzeug === "strap") return "toy";
+    return null;
+  }, [wahl.art, wahl.werkzeug]);
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
@@ -412,6 +511,16 @@ export default function PromptBaukasten({ onTake, onClose }) {
       setKopiert("");
     }
   }
+
+  const kameraText = (id) => {
+    const eintrag = KAMERA_TEXT[id];
+    if (!eintrag) return { kurz: id, so: "Wähle, wo das Handy ist." };
+    const lageId = id === lage ? lage : "";
+    return {
+      kurz: (lageId && eintrag[`${lageId}Kurz`]) ?? eintrag.kurz,
+      so: (lageId && eintrag[lageId]) ?? eintrag.so,
+    };
+  };
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
@@ -514,7 +623,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             k="kamera"
             hinweis={
               kameras.length
-                ? KAMERA_TEXT[wahl.kamera]?.so ?? "Wähle, wo das Handy ist."
+                ? kameraText(wahl.kamera).so
                 : "Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle."
             }
           >
@@ -523,10 +632,10 @@ export default function PromptBaukasten({ onTake, onClose }) {
                 {kameras.map((id) => (
                   <Karte key={id} aktiv={wahl.kamera === id} bei={() => waehle("kamera", id)}>
                     <Schutz>
-                      <KameraBild id={id} motiv={motiv} />
+                      <KameraBild id={id} motiv={motiv} lage={id === wahl.kamera ? lage : ""} />
                     </Schutz>
                     <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
-                      {KAMERA_TEXT[id]?.kurz ?? id}
+                      {kameraText(id).kurz}
                     </span>
                   </Karte>
                 ))}
@@ -691,7 +800,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             {onClose && (
               <button
                 type="button"
-                onClick={() => onClose()}
+                onClick={() => setOffen(false) || onClose()}
                 className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500"
               >
                 schließen

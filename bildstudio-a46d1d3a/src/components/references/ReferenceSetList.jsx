@@ -1,21 +1,31 @@
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ReferenceSetCard from "@/components/references/ReferenceSetCard";
 
-// Gespeicherte Referenz-Sets: ansehen, bearbeiten, als Standard setzen, löschen.
+// Gespeicherte Sätze: ansehen, bearbeiten, als Standard setzen, löschen.
+// Die Bilder werden über ihre Kennungen geholt, nicht über eine Seitengrenze.
 export default function ReferenceSetList() {
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ sort: "-created_date", limit: 20 }),
   });
+  const sets = data?.items ?? [];
+
+  const alleIds = useMemo(
+    () => [...new Set(sets.flatMap((set) => set.asset_ids ?? []).filter(Boolean))],
+    [sets],
+  );
+
   const { data: assetData } = useQuery({
-    queryKey: ["assets", "all"],
-    queryFn: () => base44.entities.ImageAsset.list({ sort: "-created_date", limit: 100 }),
+    queryKey: ["assets", "set-bilder", alleIds.join(",")],
+    enabled: alleIds.length > 0,
+    queryFn: () => base44.entities.ImageAsset.filter({ id: { $in: alleIds } }, { limit: 500 }),
   });
   const byId = new Map((assetData?.items ?? []).map((asset) => [asset.id, asset]));
-  const sets = data?.items ?? [];
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     queryClient.invalidateQueries({ queryKey: ["assets"] });
@@ -28,7 +38,7 @@ export default function ReferenceSetList() {
 
   return (
     <div className="mt-6 space-y-2">
-      <p className="text-[13px] text-muted-foreground">Gespeicherte Referenzen</p>
+      <p className="text-[13px] text-muted-foreground">Personen und ihre Ordner</p>
       <div className="grid gap-2 md:grid-cols-2">
         {sets.map((set) => (
           <ReferenceSetCard

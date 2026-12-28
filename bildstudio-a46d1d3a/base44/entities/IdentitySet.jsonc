@@ -20,6 +20,15 @@
     },
     "asset_ids": {
       "type": "array",
+      "description": "Ordner der Person. Alles, was hier liegt, ist nur Zuordnung und l\u00e4dt nichts mit",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "ref_ids": {
+      "type": "array",
+      "description": "Nur diese Bilder sind Referenzfotos und gehen bei jeder Erstellung mit",
       "items": {
         "type": "string"
       },
@@ -27,7 +36,8 @@
     },
     "is_default": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Standard f\u00fcr die Bilderstellung, je Person einer"
     },
     "feature_list": {
       "type": "array",

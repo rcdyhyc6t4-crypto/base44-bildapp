@@ -43,7 +43,7 @@ export const EN = {
   "Toy bei ihr": "toy on her",
   "Tittenfick": "titfuck",
   "Schenkelverkehr": "thighjob",
-  "Sie steht vorn überbeugt": "standing bent forward",
+  "Sie steht vorn übergebeugt": "standing bent forward",
   "Zwei Männer": "two men",
   "Anal bei ihm": "anal on him",
 
@@ -272,7 +272,8 @@ export const NEGHEIMLICH = [
 // ---------- Kameras ----------
 // Fünfzehn Winkel. gruppe steuert den Ausschnitt, die Quelle den Zugriff.
 // hinten greift bei Kontakt hinten: die Kamera steht dann hinter ihr und über
-// der Hüfte, sonst liegt der Schenkel vor dem Kontakt.
+// der Hüfte, sonst liegt der Schenkel vor dem Kontakt. rim geht über ihre
+// Schulter, weil dort ihre Hände das Motiv sind.
 
 export const CAMS = {
   pov: {
@@ -286,6 +287,7 @@ export const CAMS = {
     label: "POV, über deinen Körper steil nach unten",
     gruppe: "abwaerts",
     winkel: "phone in his own right hand held above his own body, lens tilted steeply down along his own body, his back or belly and pubic hair in the lower third of the frame, the contact directly beyond it, her body above that, her face at the very top edge of the frame, her body strongly foreshortened and running away from the lens",
+    hinten: "phone in his own hand above his own hip, lens tilted down along her back, her spine running up the frame, the contact just below it, her face turned back over her shoulder at the top, his forearm a dark edge at the bottom",
     solo: "phone just outside the frame above his own body, lens tilted steeply down along his own body, his back or belly in the lower third, her body beyond it foreshortened, her face at the top edge",
     neg: ["no side view", "no her head at the bottom edge", "no her face below the contact", "no body lying across the frame"],
   },
@@ -1015,7 +1017,7 @@ export const ART = {
       { id: "leck_liegen", label: "Sie liegt, du liegst zwischen ihren Beinen", orte: LIEG, text: "she lies on her back, both knees over his shoulders, he lies on his stomach between her legs, mouth on her vulva", haende: 0, axes: [...A_VORN, ...A_DRITT], depthDefault: 1, neg: ["no flat legs"] },
       { id: "leck_kante", label: "Sie sitzt auf der Kante, du kniest davor", orte: KANTE, text: "she sits on the edge leaning back on both hands, legs wide, he kneels in front of the edge, mouth on her", haende: 0, axes: [...A_VORN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no straight back"] },
       { id: "leck_stehen", label: "Sie steht an der Wand, ein Bein auf deiner Schulter", orte: WAND, text: "she stands with one foot on his shoulder, back against the wall, he kneels in front of her, mouth on her", haende: 1, axes: [...A_VORN, ...A_DRITT_NAH], depthDefault: 1, neg: ["no both feet on the floor"] },
-      { id: "leck_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, he kneels behind her, both hands on her cheeks, mouth from behind", haende: 1, axes: [...A_OBEN, ...A_DRITT], depthDefault: 1, neg: ["no straight arms"] },
+      { id: "leck_vier", label: "Sie auf allen vieren, du kniest hinter ihr", orte: LIEG, text: "she is on all fours, chest low, he kneels behind her, both hands on her cheeks, mouth from behind", haende: 1, axes: [...A_HINTEN, ...A_DRITT], depthDefault: 1, neg: ["no straight arms", "no mouth on the outside only"] },
       { id: "leck_macro", label: "Makro, Zunge an ihr", orte: LIEG, text: "tight close-up on her vulva and his tongue, lips and chin in frame, nothing else visible", haende: 0, axes: ["macro"], depthDefault: 1, neg: ["no full body", "no eyes"] },
     ],
   },

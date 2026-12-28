@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
 import ReferenceUploads from "@/components/references/ReferenceUploads";
 import NegativeField from "@/components/prompt/NegativeField";
 import SignedImage from "@/components/studio/SignedImage";
@@ -102,12 +103,28 @@ export default function ReferenceCreator() {
         data: { name: name.trim(), kind, assetIds: assets.map((asset) => asset.id), isDefault: true },
       });
       if (saved.error) return setError(saved);
+
+      // Hier erzeugte Bilder sind Referenzfotos: sie wandern in die
+      // Referenzliste des Satzes und gehen bei jeder Erstellung mit.
+      const neu = assets.map((asset) => asset.id);
+      await Promise.all(neu.map((id) => base44.entities.ImageAsset.update(id, { ref: true }).catch(() => {})));
+      const alle = await base44.entities.IdentitySet.list({ limit: 50 }).catch(() => ({ items: [] }));
+      const eigener = (alle.items ?? []).find(
+        (row) => String(row.name ?? "").trim() === name.trim() && (row.kind ?? "her") === kind,
+      );
+      if (eigener) {
+        await base44.entities.IdentitySet.update(eigener.id, {
+          ref_ids: [...new Set([...(eigener.ref_ids ?? []), ...neu])],
+          asset_ids: [...new Set([...(eigener.asset_ids ?? []), ...neu])],
+        }).catch(() => {});
+      }
+
       setResult({ assets, credits, rejected, setName: name.trim() });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
       toast.success(rejected
         ? `„${name.trim()}" ist gespeichert, ${rejected} Bilder mit falscher Anatomie wurden verworfen.`
-        : `„${name.trim()}" ist als Referenz gespeichert.`);
+        : `„${name.trim()}" ist gespeichert, die Bilder sind Referenzfotos.`);
     } catch {
       setError({ status: 0, error: "Das Erstellen hat nicht geklappt. Bitte nochmal versuchen." });
     } finally {

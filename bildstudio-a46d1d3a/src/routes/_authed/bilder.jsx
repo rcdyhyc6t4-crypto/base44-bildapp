@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Loader2, Upload } from "lucide-react";
+import { Folder, ImagePlus, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import AssetCard from "@/components/assets/AssetCard";
@@ -73,14 +73,17 @@ function LibraryPage() {
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
 
+  // Der Ordner einer Person: alles, was ihr zugeordnet ist. Die Referenzliste
+  // darin ist etwas anderes und lädt bei der Erstellung mit.
   const persons = useMemo(() => {
     const map = new Map();
     for (const set of setsData?.items ?? []) {
       const name = String(set.name ?? "").trim();
       if (!name) continue;
       const key = name.toLowerCase();
-      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [], setIds: [] };
+      const entry = map.get(key) ?? { name, kind: set.kind ?? "her", ids: [], refIds: [], setIds: [] };
       entry.ids.push(...(set.asset_ids ?? []).filter(Boolean));
+      entry.refIds.push(...(set.ref_ids ?? []).filter(Boolean));
       entry.setIds.push(set.id);
       map.set(key, entry);
     }
@@ -108,8 +111,8 @@ function LibraryPage() {
       }
       if (!chosen) {
         return kind === "all"
-          ? base44.entities.ImageAsset.list({ sort, limit: menge })
-          : base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
+          ? await base44.entities.ImageAsset.list({ sort, limit: menge })
+          : await base44.entities.ImageAsset.filter({ kind }, { sort, limit: menge });
       }
       const byKind = kind === "all" ? {} : { kind };
       const [byIds, byName] = await Promise.all([
@@ -130,8 +133,9 @@ function LibraryPage() {
 
   const open = (asset, extra = {}) => navigate({ to: "/bearbeiten", search: { basis: asset.id, ...extra } });
 
-  // Referenzfoto oder normales Foto. Das Kennzeichen sitzt am Bild, und das
-  // Referenz-Set der Person zieht mit: ohne Haken fliegt das Bild dort raus.
+  // Referenzfoto oder normales Foto. Die Marke sitzt am Bild und wandert in die
+  // Referenzliste der Person. Ins Bild gehört es in beiden Fällen: der Ordner
+  // der Person bleibt, wie er ist.
   const setRef = async (asset, next) => {
     if (!asset) return;
     const zugehoerig = personOf(asset);
@@ -141,16 +145,27 @@ function LibraryPage() {
         for (const setId of zugehoerig.setIds) {
           const set = (setsData?.items ?? []).find((eintrag) => eintrag.id === setId);
           if (!set) continue;
-          const ids = new Set(set.asset_ids ?? []);
-          if (next) ids.add(asset.id);
-          else ids.delete(asset.id);
-          await base44.entities.IdentitySet.update(setId, { asset_ids: [...ids] });
+          const refs = new Set(set.ref_ids ?? []);
+          const ordner = new Set(set.asset_ids ?? []);
+          if (next) {
+            refs.add(asset.id);
+            ordner.add(asset.id);
+          } else {
+            refs.delete(asset.id);
+          }
+          await base44.entities.IdentitySet.update(setId, { ref_ids: [...refs], asset_ids: [...ordner] });
         }
       }
       setViewing((current) => (current && current.id === asset.id ? { ...current, ref: next } : current));
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
-      toast.success(next ? "Als Referenzfoto markiert." : "Als normales Foto markiert.");
+      toast.success(
+        next
+          ? zugehoerig
+            ? `Referenzfoto für ${zugehoerig.name}. Geht bei jeder Erstellung mit.`
+            : "Als Referenzfoto markiert."
+          : "Nur noch im Ordner, kein Referenzfoto mehr."
+      );
     } catch {
       toast.error("Die Markierung hat nicht geklappt. Bitte nochmal versuchen.");
     }
@@ -249,7 +264,7 @@ function LibraryPage() {
 
       {persons.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <span className="text-[13px] text-muted-foreground">Personen</span>
+          <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground"><Folder className="h-3.5 w-3.5" /> Ordner</span>
           <Button size="sm" variant={person ? "outline" : "secondary"} onClick={() => setPerson("")}>Alle</Button>
           <Button size="sm" variant={person === "__none__" ? "secondary" : "outline"} onClick={() => setPerson(person === "__none__" ? "" : "__none__")}>Ohne Person</Button>
           {persons.map((entry) => (
@@ -258,8 +273,12 @@ function LibraryPage() {
               size="sm"
               variant={person === entry.name ? "secondary" : "outline"}
               onClick={() => setPerson(person === entry.name ? "" : entry.name)}
+              title={`${entry.ids.length} Bilder im Ordner, ${entry.refIds.length} davon Referenzfotos`}
             >
+              <Folder />
               {entry.name}
+              {entry.ids.length ? ` · ${entry.ids.length}` : ""}
+              {entry.refIds.length ? ` · ${entry.refIds.length} Ref` : ""}
             </Button>
           ))}
         </div>
@@ -273,7 +292,7 @@ function LibraryPage() {
             ? "Hier ist noch kein Bild als Referenzfoto markiert."
             : person === "__none__"
               ? "Alle Bilder sind bereits einer Person zugeordnet."
-              : person ? `Für ${person} gibt es hier noch keine Bilder.` : "Hier erscheinen deine Bilder."}
+              : person ? `Der Ordner ${person} ist leer.` : "Hier erscheinen deine Bilder."}
         </p>
       ) : (
         <>
@@ -305,7 +324,9 @@ function LibraryPage() {
                     {asset.ref ? "Referenzfoto" : "normales Foto"}
                   </button>
                   {zugehoerig && (
-                    <span className="truncate px-0.5 text-[10px] text-muted-foreground">{zugehoerig.name}</span>
+                    <span className="inline-flex items-center gap-1 truncate px-0.5 text-[10px] text-muted-foreground">
+                      <Folder className="h-2.5 w-2.5" /> {zugehoerig.name}
+                    </span>
                   )}
                 </div>
               );
