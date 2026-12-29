@@ -5,24 +5,20 @@ import { ChevronDown, ClipboardCopy, RotateCcw, Wand2 } from "lucide-react";
 import {
   ART, BLOECKE, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
-  buildPrompt, fesselnFuer, fluessigFuer, formatFuer, gesichtFuer, haendeFuer, kamerasFuer,
-  lageFuer, quellenFuer,
+  buildPrompt, fesselnFuer, fluessigFuer, formatFuer, gesichtFuer, gesichtSichtbar,
+  haendeFuer, kamerasFuer, lageFuer, quellenFuer,
   kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v38";
+const SPEICHER = "baukasten_wahl_v39";
 
-// Reihenfolge wie die Felder. Alles unter einem Feld darf sich mitändern,
-// alles darüber bleibt unberührt.
 const FELDER = [
   "art", "werkzeug", "ort", "stellung", "fesseln", "haende", "quelle", "winkel",
   "kamera", "tiefe", "bild", "anschnitt", "aufnahme", "gesicht", "kleidung",
   "fluessigkeit", "licht", "zusatz",
 ];
 
-// Jeder Winkel hat drei Fassungen: normal, hinten und über die Schulter.
-// Welche gilt, entscheidet die Lage der Haltung.
 const KAMERA_TEXT = {
   pov: {
     kurz: "aus der Hand, nach vorn",
@@ -33,70 +29,97 @@ const KAMERA_TEXT = {
     so: "Du hältst über ihr und siehst von oben auf sie herab. Ihr Gesicht oben im Bild, nach oben gekippt, Blick zu dir. Was gerade passiert, direkt darunter. Dein Körper dunkel am unteren Rand.",
     hintenKurz: "aus der Hand, über ihren Rücken",
     hinten: "Du hältst über deiner eigenen Hüfte und siehst ihr über den Rücken nach. Ihr Rücken läuft nach oben, der Kontakt darunter, ihr Gesicht dreht sich über die Schulter zu dir. Dein Unterarm am unteren Rand.",
+    schulter: "Du hältst über deiner Hüfte und siehst ihr über den Rücken nach. Sie dreht den Kopf über die Schulter zu dir, ihr Gesicht liegt oben im Bild, der Kontakt darunter.",
+  },
+  pov_tief: {
+    kurz: "aus der Hand, tief nach oben",
+    so: "Du hältst tief neben deiner Hüfte und siehst nach oben an ihr entlang. Der Kontakt unten, ihr Bauch und ihre Brüste darüber, ihr Gesicht an der oberen Kante.",
+  },
+  pov_hinten: {
+    kurz: "aus der Hand, von hinten",
+    so: "Du hältst neben deiner Hüfte und siehst ihr auf den Rücken. Ihr Rücken und Hinterkopf laufen ins Bild, der Kontakt direkt davor, dein Handyrand dunkel am Rand.",
+    schulterKurz: "aus der Hand, von hinten, sie schaut zurück",
+    schulter: "Du hältst neben deiner Hüfte und siehst ihr auf den Rücken. Sie dreht den Kopf über die Schulter zur Linse, ihr Gesicht ist im Bild, der Kontakt direkt davor.",
+  },
+  pov_zurueck: {
+    kurz: "aus der Hand, rückwärts über deine Hüfte",
+    so: "Du hältst neben deiner Hüfte und filmst rückwärts an dir vorbei. Deine Hüfte und dein Oberschenkel dunkel im Vordergrund, Kontakt und ihr Gesicht direkt dahinter.",
+  },
+  pov_nah: {
+    kurz: "aus der Hand, ganz dicht",
+    so: "Du hältst eine Handbreit vom Kontakt. Nur die Stelle und Haut drumherum, keine Gesichter.",
   },
   macro: {
     kurz: "ganz nah, nur die Stelle",
     so: "Nur die Stelle und eine Handbreit Haut drumherum. Keine Gesichter, keine Körper.",
   },
   cam_third: {
-    kurz: "jemand filmt, von der Seite",
+    kurz: "jemand filmt, seitlich versetzt",
     so: "Von der Seite auf Augenhöhe, leicht schief, wie schnell mitgefilmt. Beide im Bild, nichts gestellt.",
     hintenKurz: "jemand filmt, hinter ihr",
-    hinten: "Jemand steht hinter ihr, das Handy etwas über ihrer Hüfte und sieht ihr über den Rücken nach. Ihr Rücken und der Kontakt im Bild, ihr Gesicht über die Schulter. Von ihm nur Arm und Hand.",
-    rimKurz: "jemand filmt, über die Schulter",
+    hinten: "Jemand steht hinter ihr, das Handy etwas über ihrer Hüfte und sieht ihr über den Rücken nach. Kontakt und Rücken im Bild.",
+    schulterKurz: "jemand filmt, hinter ihr, sie schaut zurück",
+    schulter: "Jemand steht hinter ihr und sieht ihr über den Rücken nach. Sie dreht den Kopf über die Schulter zur Linse, ihr Gesicht ist im Bild, der Kontakt davor.",
+  },
+  cam_third_tief: {
+    kurz: "jemand filmt tief, auf Kontakt und Gesicht",
+    so: "Jemand hält tief unten und filmt leicht nach oben, Kontakt und ihr Gesicht gleichzeitig im Bild.",
+    hintenKurz: "jemand filmt tief von hinten",
+    hinten: "Jemand hält tief hinter ihr und filmt nach oben auf den Kontakt. Ihre Wangen darüber, ihr Gesicht dreht sich über die Schulter ins Bild.",
+    schulter: "Jemand hält tief hinter ihr und filmt nach oben auf den Kontakt, ihr Gesicht dreht sich über die Schulter ins Bild.",
+  },
+  cam_third_hoch: {
+    kurz: "jemand filmt von oben herab",
+    so: "Jemand steht über euch und filmt von oben auf den Kontakt herab.",
+    hintenKurz: "jemand filmt von oben über ihren Rücken",
+    hinten: "Jemand steht über ihr und filmt ihren Rücken hinab auf den Kontakt. Ihr Rücken läuft nach oben.",
+    schulter: "Jemand steht über ihr und filmt ihren Rücken hinab, sie dreht den Kopf über die Schulter ins Bild.",
+  },
+  cam_rueck: {
+    kurz: "jemand filmt über deinen Rücken",
+    so: "Jemand steht hinter dir und filmt über deinen Rücken auf sie. Dein Rücken dunkel im Vordergrund, Kontakt und ihr Gesicht dahinter.",
+    hintenKurz: "jemand filmt über deinen Rücken, sie schaut zurück",
+    hinten: "Jemand steht hinter dir und filmt über deinen Rücken hinab. Sie dreht den Kopf über die Schulter ins Bild.",
+    schulter: "Jemand steht hinter dir und filmt über deinen Rücken hinab, sie dreht den Kopf über die Schulter ins Bild.",
+    rimKurz: "jemand filmt über ihre Schulter",
     rim: "Jemand steht hinter ihr und filmt ihr über die Schulter. Ihr Kopf unten, ihre Hände und was sie tun im Bild, seine Hüfte dahinter.",
   },
   fern: {
     kurz: "Handy steht, frontal versetzt",
     so: "Handy steht irgendwo angelehnt, niemand hält es. Ganze Szene, beide vollständig im Bild.",
   },
+  fern_seitlich: {
+    kurz: "Handy steht, seitlich",
+    so: "Handy steht seitlich angelehnt, niemand hält es. Ganze Szene von der Seite, beide vollständig im Bild.",
+  },
 };
 
-const KAMERA_FUENF = {
-  pov: "pov",
-  pov_arm: "pov",
-  pov_nah: "pov",
-  pov_bauch: "pov_bauch",
-  pov_ruecken: "pov_bauch",
-  pov_senkrecht: "pov_bauch",
-  pov_zwischen: "pov_bauch",
-  pov_ueber: "pov_bauch",
-  pov_tief: "pov_bauch",
-  pov_low: "pov_bauch",
-  pov_knie: "pov_bauch",
-  pov_seitlich: "pov_bauch",
-  pov_hinten: "pov_bauch",
-  pov_zurueck: "pov_bauch",
-  macro: "macro",
-  cam_third: "cam_third",
-  cam_third_tief: "cam_third",
-  cam_third_hoch: "cam_third",
-  cam_rueck: "cam_third",
-  vorn: "cam_third",
-  seitlich: "cam_third",
-  vorn_tief: "cam_third",
-  vorn_hoch: "cam_third",
-  rueck: "cam_third",
-  fern: "fern",
-  fern_seitlich: "fern",
-};
+const KAMERA_REIHE = [
+  "pov", "pov_bauch", "pov_tief", "pov_hinten", "pov_zurueck", "pov_nah", "macro",
+  "cam_third", "cam_third_tief", "cam_third_hoch", "cam_rueck", "fern", "fern_seitlich",
+];
 
-// Was am Kontakt zu sehen ist. Bei Anal bei ihm hängt es am Werkzeug.
 const MOTIV_FEST = {
+  trocken: "schaft",
   vag: "schaft",
   reiten: "schaft",
   doggy: "schaft",
   anal: "schaft",
   stehen_bett: "schaft",
-  zwei_maenner: "schaft",
+  tragen: "schaft",
   hand: "schaft",
+  fuss: "schaft",
   brueste: "schaft",
   schenkel: "schaft",
+  doppelt: "schaft",
   oral: "mund",
+  sechzig_neun: "mund",
   lecken: "zunge",
   fingern: "finger",
+  show: "finger",
   dildo: "toy",
   solo: "toy",
+  zwei_maenner: "schaft",
 };
 
 const GRAU = "#a3a3a3";
@@ -129,7 +152,6 @@ function Leinwand({ children }) {
   );
 }
 
-// Kontaktmarke: Schaft, Zunge, Finger oder Toy an der Stelle.
 function Motiv({ motiv }) {
   if (motiv === "schaft") {
     return (
@@ -174,61 +196,80 @@ function Motiv({ motiv }) {
   return null;
 }
 
-function KameraBild({ id, motiv, lage }) {
-  // Hinten: Kamera hinter ihr, Blick über den Rücken, ihr Gesicht über die
-  // Schulter. Von ihm nur Arm und Hand.
-  if (lage === "hinten") {
-    const oben = id === "pov_bauch" ? "hand" : "fremd";
-    return (
-      <Leinwand>
-        {oben === "hand" ? (
-          <>
-            <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
-            <rect x="44" y="8" width="12" height="16" rx="4" fill={DUNKEL} />
-          </>
-        ) : (
-          <>
-            <rect x="1" y="0" width="10" height="16" rx="2" fill={TINTE} />
-            <line x1="13" y1="9" x2="34" y2="22" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
-            <path d="M39 24 l-9 1 l4 -8 z" fill={TINTE} />
-          </>
-        )}
-        {/* ihr Rücken von hinten, nach oben schmaler */}
-        <path d="M36 118 q14 -22 14 -52 q0 -18 -10 -26 q10 -6 20 0 q10 8 10 26 q0 30 14 52 z" fill={GRAU} />
-        {/* Gesicht über die Schulter */}
-        <ellipse cx="50" cy="42" rx="11" ry="12" fill={GRAU} transform="rotate(18 50 42)" />
-        <ellipse cx="54" cy="40" rx="2" ry="1.4" fill={DUNKEL} />
-        <ellipse cx="54" cy="46" rx="2.5" ry="1.6" fill={DUNKEL} />
-        {/* Kontakt */}
-        <ellipse cx="50" cy="82" rx="7" ry="6" fill={DUNKEL} />
-        <Motiv motiv={motiv} />
-        {/* sein Arm von unten */}
-        <rect x="42" y="118" width="9" height="22" rx="4" fill={DUNKEL} transform="rotate(-12 46 128)" />
-      </Leinwand>
-    );
-  }
+// Über die Schulter, weil dort ihre Hände das Motiv sind.
+function RimBild({ motiv }) {
+  return (
+    <Leinwand>
+      <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
+      <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+      <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
+      <rect x="34" y="4" width="46" height="44" rx="18" fill={DUNKEL} />
+      <ellipse cx="58" cy="40" rx="9" ry="7" fill={TINTE} />
+      <ellipse cx="40" cy="106" rx="16" ry="18" fill={GRAU} />
+      <ellipse cx="46" cy="102" rx="2.4" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="46" cy="110" rx="3" ry="2" fill={DUNKEL} />
+      <line x1="40" y1="86" x2="52" y2="58" stroke={GRAU} strokeWidth="5" />
+      <line x1="58" y1="88" x2="62" y2="56" stroke={GRAU} strokeWidth="5" />
+      <Motiv motiv={motiv} />
+    </Leinwand>
+  );
+}
 
-  // Über die Schulter: ihr Kopf unten, ihre Hände und das Motiv, seine Hüfte dahinter.
-  if (lage === "rim") {
-    return (
-      <Leinwand>
-        <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
-        <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
-        <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
-        {/* seine Hüfte oben */}
-        <rect x="34" y="4" width="46" height="44" rx="18" fill={DUNKEL} />
-        <ellipse cx="58" cy="40" rx="9" ry="7" fill={TINTE} />
-        {/* ihr Kopf unten, über die Schulter gedreht */}
-        <ellipse cx="40" cy="106" rx="16" ry="18" fill={GRAU} />
-        <ellipse cx="46" cy="102" rx="2.4" ry="1.6" fill={DUNKEL} />
-        <ellipse cx="46" cy="110" rx="3" ry="2" fill={DUNKEL} />
-        {/* ihre Hände am Kontakt */}
-        <line x1="40" y1="86" x2="52" y2="58" stroke={GRAU} strokeWidth="5" />
-        <line x1="58" y1="88" x2="62" y2="56" stroke={GRAU} strokeWidth="5" />
-        <Motiv motiv={motiv} />
-      </Leinwand>
-    );
-  }
+// Von hinten über die eigene Hüfte: ihr Rücken läuft nach oben, der
+// Hinterkopf oben, das Gesicht nur bei gedrehtem Kopf.
+function HintenBild({ id, motiv }) {
+  const hand = id === "pov_bauch";
+  return (
+    <Leinwand>
+      {hand ? (
+        <>
+          <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
+          <rect x="44" y="8" width="12" height="16" rx="4" fill={DUNKEL} />
+        </>
+      ) : (
+        <>
+          <rect x="1" y="0" width="10" height="16" rx="2" fill={TINTE} />
+          <line x1="13" y1="9" x2="34" y2="22" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+          <path d="M39 24 l-9 1 l4 -8 z" fill={TINTE} />
+        </>
+      )}
+      <path d="M36 118 q14 -22 14 -52 q0 -18 -10 -26 q10 -6 20 0 q10 8 10 26 q0 30 14 52 z" fill={GRAU} />
+      <ellipse cx="50" cy="42" rx="11" ry="12" fill={GRAU} transform="rotate(18 50 42)" />
+      <ellipse cx="54" cy="40" rx="2" ry="1.4" fill={DUNKEL} />
+      <ellipse cx="54" cy="46" rx="2.5" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="50" cy="82" rx="7" ry="6" fill={DUNKEL} />
+      <Motiv motiv={motiv} />
+      <rect x="42" y="118" width="9" height="22" rx="4" fill={DUNKEL} transform="rotate(-12 46 128)" />
+    </Leinwand>
+  );
+}
+
+// Rückwärts über die eigene Hüfte: dein Oberschenkel im Vordergrund, Kontakt
+// und ihr Gesicht dahinter. Andere Blickrichtung als pov_hinten.
+function ZurueckBild({ motiv }) {
+  return (
+    <Leinwand>
+      <rect x="2" y="30" width="10" height="16" rx="2" fill={TINTE} />
+      <line x1="14" y1="40" x2="40" y2="72" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
+      <path d="M45 78 l-9 -2 l5 -7 z" fill={TINTE} />
+      <path d="M4 140 q10 -54 34 -54 q22 0 26 30 l-4 24 z" fill={DUNKEL} />
+      <ellipse cx="62" cy="44" rx="13" ry="15" fill={GRAU} />
+      <ellipse cx="58" cy="42" rx="2.2" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="66" cy="42" rx="2.2" ry="1.6" fill={DUNKEL} />
+      <ellipse cx="62" cy="52" rx="3" ry="2" fill={DUNKEL} />
+      <rect x="52" y="58" width="24" height="34" rx="11" fill={GRAU} />
+      <ellipse cx="64" cy="94" rx="9" ry="7" fill={DUNKEL} />
+      <Motiv motiv={motiv} />
+    </Leinwand>
+  );
+}
+
+function KameraBild({ id, motiv, lage }) {
+  if (lage === "rim") return <RimBild motiv={motiv} />;
+  if (lage === "hinten" || lage === "schulter") return <HintenBild id={id} motiv={motiv} />;
+
+  if (id === "pov_hinten") return <HintenBild id="pov_hinten" motiv={motiv} />;
+  if (id === "pov_zurueck") return <ZurueckBild motiv={motiv} />;
 
   if (id === "pov") {
     return (
@@ -422,9 +463,7 @@ function leer() {
   }
 }
 
-// Felder stehen von oben nach unten in Abhängigkeitsrichtung. Eine Änderung
-// füllt und räumt nur unter sich auf, nie darüber.
-export default function PromptBaukasten({ onTake, onClose }) {
+export default function PromptBaukasten({ onTake, onClose, onMissing }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
@@ -455,11 +494,12 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const haende = useMemo(() => haendeFuer(wahl), [wahl]);
   const quellen = useMemo(() => quellenFuer(wahl), [wahl]);
   const winkel = useMemo(() => winkelFuer(), []);
-  const kameras = useMemo(
-    () => [...new Set(kamerasFuer(wahl).map((a) => KAMERA_FUENF[a] ?? a))],
-    [wahl]
-  );
+  const kameras = useMemo(() => {
+    const roh = kamerasFuer(wahl);
+    return [...new Set(roh)].sort((a, b) => KAMERA_REIHE.indexOf(a) - KAMERA_REIHE.indexOf(b));
+  }, [wahl]);
   const lage = useMemo(() => lageFuer(wahl), [wahl]);
+  const sicht = useMemo(() => gesichtSichtbar(wahl), [wahl]);
   const tiefen = useMemo(() => {
     const roh = tiefeFuer(wahl);
     const offenT = roh.filter((t) => !t.gesperrt);
@@ -478,7 +518,6 @@ export default function PromptBaukasten({ onTake, onClose }) {
     [schnitte]
   );
 
-  // Bei Anal bei ihm hängt das Motiv am Werkzeug, sonst an der Handlung.
   const motiv = useMemo(() => {
     if (wahl.art !== "anal_ihm") return MOTIV_FEST[wahl.art] ?? null;
     if (wahl.werkzeug === "zunge") return "zunge";
@@ -503,6 +542,10 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const fertig = fehlt.length === 0;
 
+  useEffect(() => {
+    onMissing?.(fehlt);
+  }, [fehlt, onMissing]);
+
   async function kopiere(text, was) {
     try {
       await navigator.clipboard.writeText(text);
@@ -516,7 +559,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
   const kameraText = (id) => {
     const eintrag = KAMERA_TEXT[id];
     if (!eintrag) return { kurz: id, so: "Wähle, wo das Handy ist." };
-    const lageId = id === lage ? lage : "";
+    const lageId = id === wahl.kamera ? lage : "";
     return {
       kurz: (lageId && eintrag[`${lageId}Kurz`]) ?? eintrag.kurz,
       so: (lageId && eintrag[lageId]) ?? eintrag.so,
@@ -624,7 +667,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             k="kamera"
             hinweis={
               kameras.length
-                ? `${kameraText(wahl.kamera).so} Format ${format.aspect}.`
+                ? `${kameraText(wahl.kamera).so} Format ${format.aspect}.${sicht ? " Ihr Gesicht ist aus diesem Winkel im Bild." : " Ihr Gesicht ist aus diesem Winkel nicht zu sehen."}`
                 : "Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle."
             }
           >

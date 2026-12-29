@@ -18,9 +18,6 @@ import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
-// Wer gebraucht wird, steht im Prompt. Eine Person bringt nur ihre markierten
-// Referenzfotos mit, nicht ihren ganzen Ordner. Das Format kommt aus dem
-// gewählten Winkel und wird als echter Wert gesendet, nicht als Text.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
@@ -39,6 +36,8 @@ export default function PromptStudio() {
   const [builder, setBuilder] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [bauFehlt, setBauFehlt] = useState([]);
+  const [gebaut, setGebaut] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: setData } = useQuery({
@@ -49,14 +48,12 @@ export default function PromptStudio() {
   const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
   const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-  // Referenzfotos einer Person. Ist noch keins markiert, gilt der Ordner.
   const refsOf = (set) => {
     const refs = (set?.ref_ids ?? []).filter(Boolean);
     return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
   };
   const refCount = (set) => (set?.ref_ids ?? []).filter(Boolean).length;
 
-  // Wer im Bild ist, steht im Prompt. Wortgrenzen, damit "woman" kein "man" liefert.
   const brauchtSie = /\b(woman|women)\b/i.test(prompt);
   const brauchtIhn = /\b(man|men)\b/i.test(prompt);
   const needed = brauchtSie || brauchtIhn;
@@ -67,7 +64,6 @@ export default function PromptStudio() {
     brauchtIhn && !hatIhn ? "ihn" : "",
   ].filter(Boolean);
 
-  // Vorschaubild je Person: das erste Referenzfoto, sonst das erste Ordnerbild.
   useEffect(() => {
     let active = true;
     const paare = sets
@@ -108,9 +104,9 @@ export default function PromptStudio() {
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
     if (builtAspect) setAspect(builtAspect);
+    setGebaut(true);
   };
 
-  // Was der Prompt nicht mehr braucht, fällt aus der Auswahl.
   useEffect(() => {
     setPersonIds((current) => current.filter((id) => {
       const set = sets.find((row) => row.id === id);
@@ -120,8 +116,6 @@ export default function PromptStudio() {
     }));
   }, [brauchtSie, brauchtIhn, needed, sets]);
 
-  // Nur die markierten Referenzfotos der gewählten Personen. Nichts wird
-  // automatisch abgewählt, jedes Bild ist einzeln abwählbar.
   useEffect(() => {
     let active = true;
     const wanted = personIds.flatMap((id) => {
@@ -176,8 +170,11 @@ export default function PromptStudio() {
     return () => { active = false; };
   }, [model, resolution, plannedImages]);
 
+  // Im Baukasten fehlt noch etwas: dann nicht senden.
+  const bauBlockt = gebaut && bauFehlt.length > 0;
+
   const run = async () => {
-    if (!prompt.trim() || !personIds.length || missing.length) return;
+    if (!prompt.trim() || !personIds.length || missing.length || bauBlockt) return;
     setBusy(true);
     setError(null);
     try {
@@ -244,7 +241,11 @@ export default function PromptStudio() {
               </Button>
               {builder && (
                 <div className="mt-2">
-                  <PromptBaukasten onTake={takeBuilt} onClose={() => setBuilder(false)} />
+                  <PromptBaukasten
+                    onTake={takeBuilt}
+                    onMissing={setBauFehlt}
+                    onClose={() => setBuilder(false)}
+                  />
                 </div>
               )}
             </div>
@@ -253,7 +254,10 @@ export default function PromptStudio() {
               <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
               <Textarea
                 value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
+                onChange={(event) => {
+                  setPrompt(event.target.value);
+                  setGebaut(false);
+                }}
                 rows={8}
                 placeholder="Prompt hier schreiben oder oben bauen"
                 className="font-mono text-[12px]"
@@ -354,6 +358,11 @@ export default function PromptStudio() {
             {!prompt.trim() && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
             {missing.length > 0 && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(" und ")}.</p>}
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
+            {bauBlockt && (
+              <p className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
+                Im Baukasten fehlt noch: {bauFehlt.join(", ")}. Erst im Baukasten wählen, dann übernehmen.
+              </p>
+            )}
             {cost && (
               <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">
                 <span>{cost.images} Bilder · {model} · {aspect === "auto" ? "Format wie das Bild" : aspect}</span>
@@ -363,11 +372,19 @@ export default function PromptStudio() {
             <Button
               type="button"
               className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]"
-              disabled={busy || !usableCount || !prompt.trim() || missing.length > 0}
+              disabled={busy || !usableCount || !prompt.trim() || missing.length > 0 || bauBlockt}
               onClick={run}
             >
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : missing.length ? "Personen fehlen" : !usableCount || !prompt.trim() ? "Bitte auswählen" : "Senden"}
+              {busy
+                ? "Läuft …"
+                : missing.length
+                  ? "Personen fehlen"
+                  : bauBlockt
+                    ? "Im Baukasten fehlt etwas"
+                    : !usableCount || !prompt.trim()
+                      ? "Bitte auswählen"
+                      : "Senden"}
             </Button>
           </div>
         </section>
@@ -384,7 +401,6 @@ export default function PromptStudio() {
   );
 }
 
-// Kachel je Person: Gesicht aus dem ersten Referenzfoto, Zahl der Marken daneben.
 function Kachel({ set, bild, refs, aktiv, bei }) {
   return (
     <button
