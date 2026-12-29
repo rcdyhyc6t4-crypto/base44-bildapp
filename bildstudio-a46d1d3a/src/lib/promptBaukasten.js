@@ -3,9 +3,9 @@ import {
   ART, ANSCHNITT, ANSCHNITT_NEG, ANSCHNITT_TEXT, AUFNAHME, BILD, CAMS, EN, ENG,
   FERN_CAMERAS, FESSELN, FLUESSIG, GESICHT, GESICHT_SCHULTER, GESICHT_VORN, GRENZE,
   HAENDE, HANDFESSELN, KAMERA_MAP, KLEIDUNG, KOERPER, LEER, LOOKS, NEG_MAX, NEGACHSE,
-  NEGARM, NEGDILDO, NEGFERN, NEGFLUID, NEGGESICHT, NEGHEIMLICH, NEGPENIS, NEGPOV,
-  NEGREF, OHNE_FERN, ORTE, POV_ACHSEN, QUELLEN, SELF_CAMERAS, SOURCE_CAMERAS, STUHL,
-  TIE, VON_OBEN, WEIT_CAMS, WEIT_FERN, WINKEL, ART_ORDER,
+  NEGARM, NEGDILDO, NEGEINZEL, NEGFERN, NEGFLUID, NEGGESICHT, NEGHEIMLICH, NEGPENIS,
+  NEGPOV, NEGREF, NEGTOY, OHNE_FERN, ORTE, POV_ACHSEN, QUELLEN, SELF_CAMERAS,
+  SOURCE_CAMERAS, STUHL, TIE, TOYS, VON_OBEN, WEIT_CAMS, WEIT_FERN, WINKEL, ART_ORDER,
 } from "./promptBloecke";
 
 export * from "./promptBloecke";
@@ -162,6 +162,10 @@ function nurArm(wahl) {
   return Boolean(poseVon(wahl)?.arm);
 }
 
+function stehtEr(wahl) {
+  return Boolean(poseVon(wahl)?.steht);
+}
+
 function lageVon(wahl) {
   const pose = poseVon(wahl);
   if (!pose) return "";
@@ -224,7 +228,25 @@ function werkzeugArt(wahl) {
   return "penis";
 }
 
-// ---------- Stufen ----------
+function toySatz(wahl) {
+  return TOYS.find((e) => e.id === wahl?.toy)?.form ?? "";
+}
+
+function haltungSatz(wahl) {
+  if (!wahl?.toy) return "";
+  if (wahl?.werkzeug === "strap") return "base flat against her pelvis, harness sitting on her hips";
+  if (nurArm(wahl)) return "base in his fist, his forearm in frame, nothing else of him";
+  return "base in her own fist";
+}
+
+export function toysFuer(wahl) {
+  if (!wahl?.art) return [];
+  const art = artVon(wahl);
+  if (!art?.werkzeuge || !art.werkzeuge.includes("toy")) return [];
+  if (wahl?.werkzeug === "strap") return TOYS.filter((t) => t.art === "strap");
+  if (wahl?.werkzeug === "anal") return TOYS.filter((t) => t.art !== "strap");
+  return TOYS.filter((t) => ["dildo", "plug", "kette"].includes(t.art));
+}
 
 export function aktionenFuer() {
   return ART_ORDER.filter((id) => ART[id]);
@@ -326,8 +348,6 @@ export function haendeFuer(wahl) {
   return belegt >= 1 ? HAENDE.filter((h) => h !== "frei") : HAENDE;
 }
 
-// Selbstaufnahme nur anbieten, wenn die Haltung sie überhaupt hergibt und
-// seine Hände frei sind.
 export function quellenFuer(wahl) {
   if (wahl?.ort && OHNE_FERN.includes(wahl.ort)) return [0, 1];
   if (wahl?.ort && ENG.includes(wahl.ort)) return [0, 1];
@@ -469,8 +489,6 @@ function fluidSatz(wert) {
   return "a little squirt out of her urethra between the labia and thin cum strands where he pulled out, short strands only";
 }
 
-// ---------- Aufräumen ----------
-
 export function bereinige(wahl) {
   const w = { ...wahl };
 
@@ -478,6 +496,7 @@ export function bereinige(wahl) {
   if (w.art && !akt.includes(w.art)) w.art = null;
   if (!w.art) {
     w.werkzeug = null;
+    w.toy = null;
     w.ort = null;
     w.stellung = null;
     w.tiefe = null;
@@ -486,6 +505,10 @@ export function bereinige(wahl) {
   const wz = werkzeugeFuer(w);
   if (w.werkzeug && (!wz || !wz.includes(w.werkzeug))) w.werkzeug = null;
   if (wz && !w.werkzeug) w.werkzeug = wz[0] ?? null;
+
+  const toys = toysFuer(w);
+  if (w.toy && !toys.some((t) => t.id === w.toy)) w.toy = null;
+  if (toys.length && !w.toy) w.toy = toys[0].id;
 
   if (w.art) {
     const orte = orteFuer(w);
@@ -559,6 +582,7 @@ export function bereinige(wahl) {
 export function grund(feld, wert) {
   if (feld === "art") return "";
   if (feld === "werkzeug") return "Gehört nicht zu dieser Handlung.";
+  if (feld === "toy") return "Passt nicht zu Öffnung oder Werkzeug.";
   if (feld === "tiefe") return LOCK[werkzeugArt({ art: wert })] ?? "Von oben liegt etwas davor.";
   if (feld === "bild") return "Aus dieser Handlung und dieser Achse nicht zeigbar.";
   if (feld === "anschnitt") return "Dafür fehlt der Kontakt, ihr Gesicht oder die Gesichtspflicht.";
@@ -576,7 +600,39 @@ export function grund(feld, wert) {
   return "Passt gerade nicht.";
 }
 
-// ---------- Prompt ----------
+// ---------- Vorschau ----------
+
+export function personenText(wahl) {
+  const b = bildSatz(wahl);
+  if (!b) return "noch offen";
+  if (nurArm(wahl)) return "nur sie, von dir nur Hand und Unterarm am Bildrand";
+  switch (b.refs) {
+    case 0:
+      return "nur sie, niemand sonst";
+    case 1:
+      return "sie und du, genau ein Mann, kein Dritter";
+    case 2:
+      return "sie und zwei Männer, genau zwei, kein Dritter";
+    case 3:
+      return "nur du, ohne Kopf";
+    case 4:
+      return "nur sie, du nicht im Bild";
+    default:
+      return "noch offen";
+  }
+}
+
+export function vorschauText(wahl) {
+  const cam = CAMS[wahl?.kamera];
+  return [
+    { label: "Was das Bild zeigt", wert: cam ? cam.label : "noch kein Winkel" },
+    { label: "Im Bild", wert: personenText(wahl) },
+    { label: "Deine Haltung", wert: stehtEr(wahl) ? "du stehst, nur dein Becken reicht hinein" : "du bist mit im Bild" },
+    { label: "Format", wert: wahl?.kamera ? formatFuer(wahl).aspect : "noch offen" },
+    { label: "Ihr Gesicht", wert: gesichtSichtbar(wahl) ? "im Bild" : "nicht im Bild" },
+    { label: "Toy", wert: toySatz(wahl) || "keins" },
+  ];
+}
 
 export function plan(wahl) {
   const zeilen = [];
@@ -588,6 +644,7 @@ export function plan(wahl) {
   const crop = anschnittId(wahl);
   if (art) zeilen.push({ label: "Was passiert", wert: art.label });
   if (wahl?.werkzeug && art?.werkzeuge) zeilen.push({ label: "Womit", wert: art[wahl.werkzeug]?.label ?? wahl.werkzeug });
+  if (wahl?.toy) zeilen.push({ label: "Welches Toy", wert: TOYS.find((t) => t.id === wahl.toy)?.label ?? wahl.toy });
   if (tiefe) zeilen.push({ label: "Wie tief", wert: tiefe[0] });
   if (b) zeilen.push({ label: "Was zeigt das Bild", wert: b.label });
   if (crop && crop !== b?.crop) zeilen.push({ label: "Ausschnitt", wert: crop });
@@ -620,26 +677,29 @@ function refsText(wahl) {
   const fern = wahl?.quelle === 2;
   const duo = Boolean(artVon(wahl)?.braucht?.includes("er"));
   const arm = nurArm(wahl) && !fern;
+  const einMann = "his pelvis and his hands are that same one man, nobody else stands behind her";
   switch (b.refs) {
     case 0:
-      return arm ? "one woman in frame, of him only one hand and forearm at the frame edge" : "exactly one woman in frame, nobody else visible";
+      return arm
+        ? "exactly one woman in frame, of him only one hand and forearm at the frame edge, no other man"
+        : "exactly one woman in frame, nobody else visible, no man at all";
     case 1:
-      if (arm) return "one woman in frame, of him only one hand and forearm at the frame edge";
-      if (eng) return "one woman and one man, tightly framed";
+      if (arm) return `exactly one woman in frame, of him only one hand and forearm at the frame edge, ${einMann}`;
+      if (eng) return `exactly one woman and exactly one man, tightly framed, ${einMann}`;
       return fern
-        ? "one woman and one man, both fully visible head to feet"
-        : "one woman and one man inside the frame";
+        ? `exactly one woman and exactly one man, both fully visible head to feet, ${einMann}`
+        : `exactly one woman and exactly one man inside the frame, ${einMann}`;
     case 2:
-      if (eng) return "one woman and two men, tightly framed";
+      if (eng) return "exactly one woman and exactly two men, tightly framed, no third man";
       return fern
-        ? "one woman and two men, all three fully visible head to feet"
-        : "one woman and two men inside the frame";
+        ? "exactly one woman and exactly two men, all three fully visible head to feet, no third man"
+        : "exactly one woman and exactly two men inside the frame, no third man";
     case 3:
-      return "one man in frame, his head out of frame";
+      return "exactly one man in frame, his head out of frame, no woman and no second man";
     case 4:
-      if (arm) return "one woman in frame, of him only one hand and forearm at the frame edge";
+      if (arm) return "exactly one woman in frame, of him only one hand and forearm at the frame edge";
       return duo
-        ? "one woman in frame, of him only the pelvis and thighs at the frame border"
+        ? "exactly one woman in frame, of him only the pelvis and thighs at the frame border, nobody else"
         : "exactly one woman in frame, nobody else visible";
     default:
       return "";
@@ -683,7 +743,11 @@ export function buildPrompt(wahl) {
   if (pose) fest.push(pose.text);
   else if (art) fest.push("no fixed position, the whole body stays in frame");
 
-  // Kontakt, Anker, Sichtbarkeit. Der Anker macht die Tiefe zählbar.
+  // Er steht aufrecht: nur Becken und Hände reichen hinein, kein Körper liegt auf ihr.
+  if (stehtEr(wahl) && !fern) {
+    fest.push("he stands upright, his torso stays outside the edge, only his pelvis and his hands reach in, nobody lies on her");
+  }
+
   const tiefe = tiefeSatz(wahl);
   if (tiefe) {
     fest.push(`contact: ${mitZiel(tiefe[2], wahl)}`);
@@ -703,6 +767,12 @@ export function buildPrompt(wahl) {
   if (art) fest.push(`action: ${en(art.label)}`);
   if (wahl?.werkzeug && art?.werkzeuge) {
     fest.push(`tool: ${en(art[wahl.werkzeug]?.label ?? wahl.werkzeug)}`);
+  }
+  const toy = toySatz(wahl);
+  if (toy) {
+    fest.push(`toy: ${toy}`);
+    const haltung = haltungSatz(wahl);
+    if (haltung) fest.push(`held with the ${haltung}`);
   }
   if (wahl?.ort) fest.push(`place: ${en(wahl.ort)}`);
 
@@ -778,10 +848,9 @@ export function buildNegative(wahl) {
   const fmt = formatFuer(wahl);
   const sicht = gesichtSichtbar(wahl);
   const mitMann = Boolean(b) && [1, 2, 3].includes(b.refs);
+  const zwei = Boolean(b) && b.refs === 2;
   const teile = [...NEG_BASIS, ...fmt.neg];
 
-  // Gesichts- und Körpermerkmale der Vorlage halten. Ohne Gesicht im Bild
-  // fallen die Gesichtsmerkmale weg, ohne Mann der Bart.
   teile.push(...NEGREF.filter((n) => {
     if (n === "no beard, no stubble") return mitMann && sicht;
     if (n === "no different face" || n === "no changed hairline") return sicht;
@@ -790,11 +859,16 @@ export function buildNegative(wahl) {
 
   if (wahl?.negativ) teile.push(wahl.negativ.trim());
 
+  if (b) teile.push(...NEGEINZEL.filter((n) => (zwei ? n !== "no second man" && n !== "no second penis" : true)));
+  if (b && (b.refs === 0 || b.refs === 4)) teile.push("no man in frame");
+  if (stehtEr(wahl)) teile.push("no man lying on her", "no second body over her");
+
   if (mannImBild(wahl)) {
     teile.push("no pubic hair", "no hair on shaft or scrotum", "no body from other photos");
   }
   if (vulvaImBild(wahl)) teile.push("no hair on the vulva");
 
+  if (wahl?.toy) teile.push(...NEGTOY);
   if (
     MIT_TOY.includes(wahl?.art)
     || (wahl?.art === "anal_ihm" && ["toy", "strap"].includes(wahl?.werkzeug))

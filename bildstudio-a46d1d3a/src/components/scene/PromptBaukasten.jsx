@@ -6,53 +6,38 @@ import {
   ART, BLOECKE, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
   buildPrompt, fesselnFuer, fluessigFuer, formatFuer, gesichtFuer, gesichtSichtbar,
-  haendeFuer, kamerasFuer, lageFuer, quellenFuer,
+  haendeFuer, kamerasFuer, lageFuer, quellenFuer, toysFuer, vorschauText,
   kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
 
-const SPEICHER = "baukasten_wahl_v39";
+const SPEICHER = "baukasten_wahl_v40";
 
 const FELDER = [
-  "art", "werkzeug", "ort", "stellung", "fesseln", "haende", "quelle", "winkel",
+  "art", "werkzeug", "toy", "ort", "stellung", "fesseln", "haende", "quelle", "winkel",
   "kamera", "tiefe", "bild", "anschnitt", "aufnahme", "gesicht", "kleidung",
   "fluessigkeit", "licht", "zusatz",
 ];
 
 const KAMERA_TEXT = {
-  pov: {
-    kurz: "aus der Hand, nach vorn",
-    so: "Du hältst vor deinem Gesicht und siehst gerade auf sie zu. Ihr Gesicht groß, dein Körper nur unten am Rand, dein Kopf bleibt draußen.",
-  },
+  pov: { kurz: "aus der Hand, nach vorn", so: "Du hältst vor deinem Gesicht und siehst gerade auf sie zu. Ihr Gesicht groß, dein Körper nur unten am Rand, dein Kopf bleibt draußen." },
   pov_bauch: {
     kurz: "aus der Hand, von oben herab",
     so: "Du hältst über ihr und siehst von oben auf sie herab. Ihr Gesicht oben im Bild, nach oben gekippt, Blick zu dir. Was gerade passiert, direkt darunter. Dein Körper dunkel am unteren Rand.",
     hintenKurz: "aus der Hand, über ihren Rücken",
-    hinten: "Du hältst über deiner eigenen Hüfte und siehst ihr über den Rücken nach. Ihr Rücken läuft nach oben, der Kontakt darunter, ihr Gesicht dreht sich über die Schulter zu dir. Dein Unterarm am unteren Rand.",
+    hinten: "Du hältst über deiner eigenen Hüfte und siehst ihr über den Rücken nach. Ihr Rücken läuft nach oben, der Kontakt darunter, ihr Gesicht dreht sich über die Schulter zu dir.",
     schulter: "Du hältst über deiner Hüfte und siehst ihr über den Rücken nach. Sie dreht den Kopf über die Schulter zu dir, ihr Gesicht liegt oben im Bild, der Kontakt darunter.",
   },
-  pov_tief: {
-    kurz: "aus der Hand, tief nach oben",
-    so: "Du hältst tief neben deiner Hüfte und siehst nach oben an ihr entlang. Der Kontakt unten, ihr Bauch und ihre Brüste darüber, ihr Gesicht an der oberen Kante.",
-  },
+  pov_tief: { kurz: "aus der Hand, tief nach oben", so: "Du hältst tief neben deiner Hüfte und siehst nach oben an ihr entlang. Der Kontakt unten, ihr Bauch und ihre Brüste darüber, ihr Gesicht an der oberen Kante." },
   pov_hinten: {
     kurz: "aus der Hand, von hinten",
-    so: "Du hältst neben deiner Hüfte und siehst ihr auf den Rücken. Ihr Rücken und Hinterkopf laufen ins Bild, der Kontakt direkt davor, dein Handyrand dunkel am Rand.",
+    so: "Du hältst neben deiner Hüfte und siehst ihr auf den Rücken. Ihr Rücken und Hinterkopf laufen ins Bild, der Kontakt direkt davor.",
     schulterKurz: "aus der Hand, von hinten, sie schaut zurück",
     schulter: "Du hältst neben deiner Hüfte und siehst ihr auf den Rücken. Sie dreht den Kopf über die Schulter zur Linse, ihr Gesicht ist im Bild, der Kontakt direkt davor.",
   },
-  pov_zurueck: {
-    kurz: "aus der Hand, rückwärts über deine Hüfte",
-    so: "Du hältst neben deiner Hüfte und filmst rückwärts an dir vorbei. Deine Hüfte und dein Oberschenkel dunkel im Vordergrund, Kontakt und ihr Gesicht direkt dahinter.",
-  },
-  pov_nah: {
-    kurz: "aus der Hand, ganz dicht",
-    so: "Du hältst eine Handbreit vom Kontakt. Nur die Stelle und Haut drumherum, keine Gesichter.",
-  },
-  macro: {
-    kurz: "ganz nah, nur die Stelle",
-    so: "Nur die Stelle und eine Handbreit Haut drumherum. Keine Gesichter, keine Körper.",
-  },
+  pov_zurueck: { kurz: "aus der Hand, rückwärts über deine Hüfte", so: "Du hältst neben deiner Hüfte und filmst rückwärts an dir vorbei. Deine Hüfte und dein Oberschenkel dunkel im Vordergrund, Kontakt und ihr Gesicht direkt dahinter." },
+  pov_nah: { kurz: "aus der Hand, ganz dicht", so: "Du hältst eine Handbreit vom Kontakt. Nur die Stelle und Haut drumherum, keine Gesichter." },
+  macro: { kurz: "ganz nah, nur die Stelle", so: "Nur die Stelle und eine Handbreit Haut drumherum. Keine Gesichter, keine Körper." },
   cam_third: {
     kurz: "jemand filmt, seitlich versetzt",
     so: "Von der Seite auf Augenhöhe, leicht schief, wie schnell mitgefilmt. Beide im Bild, nichts gestellt.",
@@ -84,14 +69,8 @@ const KAMERA_TEXT = {
     rimKurz: "jemand filmt über ihre Schulter",
     rim: "Jemand steht hinter ihr und filmt ihr über die Schulter. Ihr Kopf unten, ihre Hände und was sie tun im Bild, seine Hüfte dahinter.",
   },
-  fern: {
-    kurz: "Handy steht, frontal versetzt",
-    so: "Handy steht irgendwo angelehnt, niemand hält es. Ganze Szene, beide vollständig im Bild.",
-  },
-  fern_seitlich: {
-    kurz: "Handy steht, seitlich",
-    so: "Handy steht seitlich angelehnt, niemand hält es. Ganze Szene von der Seite, beide vollständig im Bild.",
-  },
+  fern: { kurz: "Handy steht, frontal versetzt", so: "Handy steht irgendwo angelehnt, niemand hält es. Ganze Szene, beide vollständig im Bild." },
+  fern_seitlich: { kurz: "Handy steht, seitlich", so: "Handy steht seitlich angelehnt, niemand hält es. Ganze Szene von der Seite, beide vollständig im Bild." },
 };
 
 const KAMERA_REIHE = [
@@ -100,26 +79,11 @@ const KAMERA_REIHE = [
 ];
 
 const MOTIV_FEST = {
-  trocken: "schaft",
-  vag: "schaft",
-  reiten: "schaft",
-  doggy: "schaft",
-  anal: "schaft",
-  stehen_bett: "schaft",
-  tragen: "schaft",
-  hand: "schaft",
-  fuss: "schaft",
-  brueste: "schaft",
-  schenkel: "schaft",
-  doppelt: "schaft",
-  oral: "mund",
-  sechzig_neun: "mund",
-  lecken: "zunge",
-  fingern: "finger",
-  show: "finger",
-  dildo: "toy",
-  solo: "toy",
-  zwei_maenner: "schaft",
+  trocken: "schaft", vag: "schaft", reiten: "schaft", doggy: "schaft", anal: "schaft",
+  stehen_bett: "schaft", tragen: "schaft", hand: "schaft", fuss: "schaft",
+  brueste: "schaft", schenkel: "schaft", doppelt: "schaft", oral: "mund",
+  sechzig_neun: "mund", lecken: "zunge", fingern: "finger", show: "finger",
+  dildo: "toy", solo: "toy", zwei_maenner: "schaft",
 };
 
 const GRAU = "#a3a3a3";
@@ -143,9 +107,9 @@ class Schutz extends Component {
   }
 }
 
-function Leinwand({ children }) {
+function Leinwand({ children, gross }) {
   return (
-    <svg viewBox="0 0 100 140" className="h-24 w-full">
+    <svg viewBox="0 0 100 140" className={gross ? "h-full w-full" : "h-24 w-full"}>
       <rect x="4" y="4" width="92" height="132" rx="3" fill="#f5f5f5" stroke="#d4d4d4" />
       {children}
     </svg>
@@ -196,10 +160,9 @@ function Motiv({ motiv }) {
   return null;
 }
 
-// Über die Schulter, weil dort ihre Hände das Motiv sind.
-function RimBild({ motiv }) {
+function RimBild({ motiv, gross }) {
   return (
-    <Leinwand>
+    <Leinwand gross={gross}>
       <rect x="4" y="20" width="10" height="15" rx="2" fill={TINTE} />
       <line x1="16" y1="28" x2="40" y2="48" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
       <path d="M45 52 l-9 1 l4 -8 z" fill={TINTE} />
@@ -215,12 +178,10 @@ function RimBild({ motiv }) {
   );
 }
 
-// Von hinten über die eigene Hüfte: ihr Rücken läuft nach oben, der
-// Hinterkopf oben, das Gesicht nur bei gedrehtem Kopf.
-function HintenBild({ id, motiv }) {
+function HintenBild({ id, motiv, gross }) {
   const hand = id === "pov_bauch";
   return (
-    <Leinwand>
+    <Leinwand gross={gross}>
       {hand ? (
         <>
           <rect x="40" y="0" width="20" height="10" rx="2" fill={TINTE} />
@@ -244,11 +205,9 @@ function HintenBild({ id, motiv }) {
   );
 }
 
-// Rückwärts über die eigene Hüfte: dein Oberschenkel im Vordergrund, Kontakt
-// und ihr Gesicht dahinter. Andere Blickrichtung als pov_hinten.
-function ZurueckBild({ motiv }) {
+function ZurueckBild({ motiv, gross }) {
   return (
-    <Leinwand>
+    <Leinwand gross={gross}>
       <rect x="2" y="30" width="10" height="16" rx="2" fill={TINTE} />
       <line x1="14" y1="40" x2="40" y2="72" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
       <path d="M45 78 l-9 -2 l5 -7 z" fill={TINTE} />
@@ -264,16 +223,15 @@ function ZurueckBild({ motiv }) {
   );
 }
 
-function KameraBild({ id, motiv, lage }) {
-  if (lage === "rim") return <RimBild motiv={motiv} />;
-  if (lage === "hinten" || lage === "schulter") return <HintenBild id={id} motiv={motiv} />;
-
-  if (id === "pov_hinten") return <HintenBild id="pov_hinten" motiv={motiv} />;
-  if (id === "pov_zurueck") return <ZurueckBild motiv={motiv} />;
+function KameraBild({ id, motiv, lage, gross }) {
+  if (lage === "rim") return <RimBild motiv={motiv} gross={gross} />;
+  if (lage === "hinten" || lage === "schulter") return <HintenBild id={id} motiv={motiv} gross={gross} />;
+  if (id === "pov_hinten") return <HintenBild id="pov_hinten" motiv={motiv} gross={gross} />;
+  if (id === "pov_zurueck") return <ZurueckBild motiv={motiv} gross={gross} />;
 
   if (id === "pov") {
     return (
-      <Leinwand>
+      <Leinwand gross={gross}>
         <ellipse cx="50" cy="58" rx="16" ry="19" fill={GRAU} />
         <rect x="26" y="78" width="48" height="42" rx="14" fill={GRAU} />
         <rect x="4" y="122" width="92" height="14" fill={DUNKEL} />
@@ -286,7 +244,7 @@ function KameraBild({ id, motiv, lage }) {
 
   if (id === "pov_bauch") {
     return (
-      <Leinwand>
+      <Leinwand gross={gross}>
         <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
         <line x1="50" y1="14" x2="50" y2="44" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
         <path d="M50 50 l4 -8 h-8 z" fill={TINTE} />
@@ -301,7 +259,7 @@ function KameraBild({ id, motiv, lage }) {
 
   if (id === "macro") {
     return (
-      <Leinwand>
+      <Leinwand gross={gross}>
         <rect x="44" y="0" width="12" height="12" rx="2" fill={TINTE} />
         <circle cx="50" cy="74" r="32" fill="#e8e8e8" stroke={GRAU} />
         <circle cx="50" cy="74" r="13" fill="none" stroke={DUNKEL} strokeWidth="2" />
@@ -313,7 +271,7 @@ function KameraBild({ id, motiv, lage }) {
 
   if (id === "cam_third") {
     return (
-      <Leinwand>
+      <Leinwand gross={gross}>
         <rect x="1" y="56" width="9" height="17" rx="2" fill={TINTE} />
         <line x1="12" y1="64" x2="28" y2="64" stroke={TINTE} strokeWidth="1.5" strokeDasharray="4 3" />
         <path d="M33 64 l-8 4 v-8 z" fill={TINTE} />
@@ -326,7 +284,7 @@ function KameraBild({ id, motiv, lage }) {
   }
 
   return (
-    <Leinwand>
+    <Leinwand gross={gross}>
       <rect x="4" y="52" width="9" height="15" rx="2" fill={TINTE} />
       <line x1="6" y1="67" x2="12" y2="82" stroke={TINTE} strokeWidth="1.5" />
       <line x1="11" y1="67" x2="6" y2="82" stroke={TINTE} strokeWidth="1.5" />
@@ -389,6 +347,40 @@ function SchnittBild({ id }) {
         strokeDasharray={schluessel === "auto" ? "5 4" : undefined}
       />
     </svg>
+  );
+}
+
+// Großes Vorschaubild: Winkel, Ausschnittrahmen, Motiv. Das siehst du, bevor
+// du sendest.
+function Vorschau({ wahl, motiv, lage, schnitt, gesicht }) {
+  const [x, y, w, h] = RAHMEN[RAHMEN[schnitt] ? schnitt : "auto"];
+  const seiten = wahl?.kamera === "fern" || wahl?.kamera === "fern_seitlich" ? "16 / 9" : wahl?.kamera === "macro" || wahl?.kamera === "pov_nah" ? "4 / 3" : "9 / 16";
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Vorschau</span>
+        <span className="text-[11px] text-neutral-500">{seiten.replace(" / ", ":")}</span>
+      </div>
+      <div className="relative mx-auto w-full max-w-[240px] overflow-hidden rounded-xl border border-neutral-300 bg-white" style={{ aspectRatio: seiten }}>
+        <Schutz>
+          <KameraBild id={wahl?.kamera ?? "pov_bauch"} motiv={motiv} lage={lage} gross />
+        </Schutz>
+        <svg viewBox="0 0 100 140" className="pointer-events-none absolute inset-0 h-full w-full">
+          <rect x={x} y={y} width={w} height={h} fill="none" stroke={TINTE} strokeWidth="1.4" strokeDasharray={RAHMEN[schnitt] ? undefined : "4 3"} />
+        </svg>
+        {!gesicht && (
+          <span className="absolute left-1 top-1 rounded bg-white/85 px-1 text-[10px] text-neutral-600">ohne Gesicht</span>
+        )}
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px]">
+        {vorschauText(wahl).map((z) => (
+          <div key={z.label} className="col-span-2 flex gap-2">
+            <dt className="shrink-0 text-neutral-400">{z.label}</dt>
+            <dd className="text-neutral-700">{z.wert}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -488,6 +480,7 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
 
   const aktionen = useMemo(() => aktionenFuer(), []);
   const werkzeuge = useMemo(() => werkzeugeFuer(wahl), [wahl]);
+  const toys = useMemo(() => toysFuer(wahl), [wahl]);
   const posen = useMemo(() => posesFuer(wahl), [wahl]);
   const orte = useMemo(() => orteFuer(wahl), [wahl]);
   const fesseln = useMemo(() => fesselnFuer(wahl), [wahl]);
@@ -568,11 +561,7 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
-      <button
-        type="button"
-        onClick={() => setOffen((o) => !o)}
-        className="flex items-center justify-between text-left"
-      >
+      <button type="button" onClick={() => setOffen((o) => !o)} className="flex items-center justify-between text-left">
         <span className="text-sm font-semibold">Baukasten</span>
         <ChevronDown className={`h-4 w-4 transition ${offen ? "rotate-180" : ""}`} />
       </button>
@@ -598,14 +587,20 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
             </Feld>
           )}
 
-          {orte && orte.length > 0 && (
-            <Feld k="ort">
+          {toys.length > 0 && (
+            <Feld k="toy">
               <Chips
                 eng
-                wert={wahl.ort}
-                optionen={orte.map((o) => ({ wert: o, text: o }))}
-                bei={(v) => waehle("ort", v)}
+                wert={wahl.toy}
+                optionen={toys.map((t) => ({ wert: t.id, text: t.label }))}
+                bei={(v) => waehle("toy", v)}
               />
+            </Feld>
+          )}
+
+          {orte && orte.length > 0 && (
+            <Feld k="ort">
+              <Chips eng wert={wahl.ort} optionen={orte.map((o) => ({ wert: o, text: o }))} bei={(v) => waehle("ort", v)} />
             </Feld>
           )}
 
@@ -632,12 +627,7 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
 
           {haende && haende.length > 0 && (
             <Feld k="haende">
-              <Chips
-                eng
-                wert={wahl.haende}
-                optionen={haende.map((h) => ({ wert: h, text: h }))}
-                bei={(v) => waehle("haende", v)}
-              />
+              <Chips eng wert={wahl.haende} optionen={haende.map((h) => ({ wert: h, text: h }))} bei={(v) => waehle("haende", v)} />
             </Feld>
           )}
 
@@ -667,7 +657,7 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
             k="kamera"
             hinweis={
               kameras.length
-                ? `${kameraText(wahl.kamera).so} Format ${format.aspect}.${sicht ? " Ihr Gesicht ist aus diesem Winkel im Bild." : " Ihr Gesicht ist aus diesem Winkel nicht zu sehen."}`
+                ? `${kameraText(wahl.kamera).so} Format ${format.aspect}.`
                 : "Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle."
             }
           >
@@ -678,34 +668,26 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
                     <Schutz>
                       <KameraBild id={id} motiv={motiv} lage={id === wahl.kamera ? lage : ""} />
                     </Schutz>
-                    <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
-                      {kameraText(id).kurz}
-                    </span>
+                    <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">{kameraText(id).kurz}</span>
                   </Karte>
                 ))}
               </div>
             )}
           </Feld>
 
+          {wahl.art && (
+            <Vorschau wahl={wahl} motiv={motiv} lage={lage} schnitt={wahl.anschnitt ?? "auto"} gesicht={sicht} />
+          )}
+
           {tiefen.length > 0 && (
             <Feld k="tiefe">
-              <Chips
-                eng
-                wert={wahl.tiefe}
-                optionen={tiefen.map((t) => ({ wert: t.index, text: t.label }))}
-                bei={(v) => waehle("tiefe", v)}
-              />
+              <Chips eng wert={wahl.tiefe} optionen={tiefen.map((t) => ({ wert: t.index, text: t.label }))} bei={(v) => waehle("tiefe", v)} />
             </Feld>
           )}
 
           {bilder.length > 0 && (
             <Feld k="bild">
-              <Chips
-                eng
-                wert={wahl.bild}
-                optionen={bilder.map((b) => ({ wert: b.id, text: b.label }))}
-                bei={(v) => waehle("bild", v)}
-              />
+              <Chips eng wert={wahl.bild} optionen={bilder.map((b) => ({ wert: b.id, text: b.label }))} bei={(v) => waehle("bild", v)} />
             </Feld>
           )}
 
@@ -715,17 +697,11 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
                 {schnittListe.map((a) => {
                   const wert = a.id ?? "";
                   return (
-                    <Karte
-                      key={wert || "auto"}
-                      aktiv={(wahl.anschnitt ?? "") === wert}
-                      bei={() => waehle("anschnitt", wert || null)}
-                    >
+                    <Karte key={wert || "auto"} aktiv={(wahl.anschnitt ?? "") === wert} bei={() => waehle("anschnitt", wert || null)}>
                       <Schutz>
                         <SchnittBild id={wert || "auto"} />
                       </Schutz>
-                      <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">
-                        {a.label ?? wert}
-                      </span>
+                      <span className="px-1.5 pb-1 text-[11px] leading-tight text-neutral-700">{a.label ?? wert}</span>
                     </Karte>
                   );
                 })}
@@ -735,56 +711,31 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
 
           {aufnahmen.length > 0 && (
             <Feld k="aufnahme">
-              <Chips
-                eng
-                wert={wahl.aufnahme}
-                optionen={aufnahmen.map((a) => ({ wert: a, text: a }))}
-                bei={(v) => waehle("aufnahme", v)}
-              />
+              <Chips eng wert={wahl.aufnahme} optionen={aufnahmen.map((a) => ({ wert: a, text: a }))} bei={(v) => waehle("aufnahme", v)} />
             </Feld>
           )}
 
           {gesichter.length > 0 && (
             <Feld k="gesicht">
-              <Chips
-                eng
-                wert={wahl.gesicht}
-                optionen={gesichter.map((g) => ({ wert: g.id, text: g.label }))}
-                bei={(v) => waehle("gesicht", v)}
-              />
+              <Chips eng wert={wahl.gesicht} optionen={gesichter.map((g) => ({ wert: g.id, text: g.label }))} bei={(v) => waehle("gesicht", v)} />
             </Feld>
           )}
 
           {kleidung.length > 0 && (
             <Feld k="kleidung">
-              <Chips
-                eng
-                wert={wahl.kleidung}
-                optionen={kleidung.map((k) => ({ wert: k, text: k }))}
-                bei={(v) => waehle("kleidung", v)}
-              />
+              <Chips eng wert={wahl.kleidung} optionen={kleidung.map((k) => ({ wert: k, text: k }))} bei={(v) => waehle("kleidung", v)} />
             </Feld>
           )}
 
           {fluessig.length > 0 && (
             <Feld k="fluessigkeit">
-              <Chips
-                eng
-                wert={wahl.fluessigkeit}
-                optionen={fluessig.map((f) => ({ wert: f, text: f }))}
-                bei={(v) => waehle("fluessigkeit", v)}
-              />
+              <Chips eng wert={wahl.fluessigkeit} optionen={fluessig.map((f) => ({ wert: f, text: f }))} bei={(v) => waehle("fluessigkeit", v)} />
             </Feld>
           )}
 
           {lichter.length > 0 && (
             <Feld k="licht">
-              <Chips
-                eng
-                wert={wahl.licht}
-                optionen={lichter.map((l) => ({ wert: l, text: l }))}
-                bei={(v) => waehle("licht", v)}
-              />
+              <Chips eng wert={wahl.licht} optionen={lichter.map((l) => ({ wert: l, text: l }))} bei={(v) => waehle("licht", v)} />
             </Feld>
           )}
 
@@ -797,9 +748,7 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
             />
           </Feld>
 
-          <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
-            {uebersicht(wahl) || "Noch nichts gewählt."}
-          </div>
+          <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">{uebersicht(wahl) || "Noch nichts gewählt."}</div>
 
           {fehlt.length > 0 && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
@@ -817,36 +766,20 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
               <Wand2 className="mr-1 inline h-4 w-4" />
               Beides übernehmen
             </button>
-            <button
-              type="button"
-              onClick={() => kopiere(prompt, "prompt")}
-              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            >
+            <button type="button" onClick={() => kopiere(prompt, "prompt")} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
               <ClipboardCopy className="mr-1 inline h-4 w-4" />
               {kopiert === "prompt" ? "kopiert" : "Prompt"}
             </button>
-            <button
-              type="button"
-              onClick={() => kopiere(negativ, "negativ")}
-              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            >
+            <button type="button" onClick={() => kopiere(negativ, "negativ")} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
               <ClipboardCopy className="mr-1 inline h-4 w-4" />
               {kopiert === "negativ" ? "kopiert" : "Negativ"}
             </button>
-            <button
-              type="button"
-              onClick={() => setWahl(leereWahl())}
-              className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-            >
+            <button type="button" onClick={() => setWahl(leereWahl())} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
               <RotateCcw className="mr-1 inline h-4 w-4" />
               Zurücksetzen
             </button>
             {onClose && (
-              <button
-                type="button"
-                onClick={() => setOffen(false) || onClose()}
-                className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500"
-              >
+              <button type="button" onClick={() => setOffen(false) || onClose()} className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500">
                 schließen
               </button>
             )}

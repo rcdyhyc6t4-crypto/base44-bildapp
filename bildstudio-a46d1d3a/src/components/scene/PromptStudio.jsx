@@ -17,7 +17,8 @@ import { imageSize } from "@/lib/editorUtils";
 import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-// Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
+const SEITEN = { "9:16": "9 / 16", "3:4": "3 / 4", "4:3": "4 / 3", "1:1": "1 / 1", "16:9": "16 / 9", auto: "9 / 16" };
+
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
@@ -87,9 +88,7 @@ export default function PromptStudio() {
 
   const waehle = (istEr, id) => {
     setPersonIds((current) => {
-      const gleiche = sets
-        .filter((set) => (set.kind === "him") === istEr)
-        .map((set) => set.id);
+      const gleiche = sets.filter((set) => (set.kind === "him") === istEr).map((set) => set.id);
       const ohne = current.filter((entry) => !gleiche.includes(entry));
       return current.includes(id) ? ohne : [...ohne, id];
     });
@@ -170,7 +169,6 @@ export default function PromptStudio() {
     return () => { active = false; };
   }, [model, resolution, plannedImages]);
 
-  // Im Baukasten fehlt noch etwas: dann nicht senden.
   const bauBlockt = gebaut && bauFehlt.length > 0;
 
   const run = async () => {
@@ -224,6 +222,8 @@ export default function PromptStudio() {
     }
   };
 
+  const vorschauBild = personAssets.find((asset) => !excluded.includes(asset.id));
+
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
@@ -241,11 +241,7 @@ export default function PromptStudio() {
               </Button>
               {builder && (
                 <div className="mt-2">
-                  <PromptBaukasten
-                    onTake={takeBuilt}
-                    onMissing={setBauFehlt}
-                    onClose={() => setBuilder(false)}
-                  />
+                  <PromptBaukasten onTake={takeBuilt} onMissing={setBauFehlt} onClose={() => setBuilder(false)} />
                 </div>
               )}
             </div>
@@ -254,10 +250,7 @@ export default function PromptStudio() {
               <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
               <Textarea
                 value={prompt}
-                onChange={(event) => {
-                  setPrompt(event.target.value);
-                  setGebaut(false);
-                }}
+                onChange={(event) => { setPrompt(event.target.value); setGebaut(false); }}
                 rows={8}
                 placeholder="Prompt hier schreiben oder oben bauen"
                 className="font-mono text-[12px]"
@@ -355,6 +348,22 @@ export default function PromptStudio() {
           </div>
 
           <div className="sticky bottom-0 border-t bg-background py-3">
+            {prompt.trim() && (
+              <div className="mb-2 flex gap-2">
+                <div
+                  className="relative w-16 shrink-0 overflow-hidden rounded-lg border bg-secondary"
+                  style={{ aspectRatio: SEITEN[aspect] ?? "9 / 16" }}
+                >
+                  {vorschauBild ? (
+                    <SignedImage image={{ file_uri: vorschauBild.thumbnail_url || vorschauBild.file_url }} className="h-full w-full object-cover" />
+                  ) : null}
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 text-center text-[10px] text-white">
+                    {aspect === "auto" ? "wie Bild" : aspect}
+                  </span>
+                </div>
+                <p className="line-clamp-4 flex-1 text-[11px] leading-snug text-muted-foreground">{prompt}</p>
+              </div>
+            )}
             {!prompt.trim() && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
             {missing.length > 0 && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(" und ")}.</p>}
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
