@@ -5,7 +5,7 @@ import { ChevronDown, ClipboardCopy, RotateCcw, Wand2 } from "lucide-react";
 import {
   ART, BLOECKE, QUELLEN,
   aktionenFuer, anschnittFuer, aufnahmeFuer, bereinige, bildFuer, buildNegative,
-  buildPrompt, fesselnFuer, fluessigFuer, gesichtFuer, haendeFuer, kamerasFuer,
+  buildPrompt, fesselnFuer, fluessigFuer, formatFuer, gesichtFuer, haendeFuer, kamerasFuer,
   lageFuer, quellenFuer,
   kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
@@ -489,6 +489,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
 
   const prompt = useMemo(() => buildPrompt(wahl), [wahl]);
   const negativ = useMemo(() => buildNegative(wahl), [wahl]);
+  const format = useMemo(() => formatFuer(wahl), [wahl]);
 
   const fehlt = useMemo(() => {
     const l = [];
@@ -623,7 +624,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             k="kamera"
             hinweis={
               kameras.length
-                ? kameraText(wahl.kamera).so
+                ? `${kameraText(wahl.kamera).so} Format ${format.aspect}.`
                 : "Für diese Kombination gibt es keinen Winkel. Wechsle Haltung, Hände oder Quelle."
             }
           >
@@ -767,7 +768,7 @@ export default function PromptBaukasten({ onTake, onClose }) {
             <button
               type="button"
               disabled={!fertig}
-              onClick={() => onTake?.({ prompt, negative: negativ, art: wahl.art, depth: wahl.tiefe })}
+              onClick={() => onTake?.({ prompt, negative: negativ, art: wahl.art, depth: wahl.tiefe, aspect: format.aspect })}
               className="rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
             >
               <Wand2 className="mr-1 inline h-4 w-4" />

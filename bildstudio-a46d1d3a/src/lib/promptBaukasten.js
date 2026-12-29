@@ -45,6 +45,25 @@ export const NEG_BASIS = [
   "next to instead of inside",
 ];
 
+// Das Format hängt am Winkel, nicht am Geschmack. Der Kontakt lebt vom Quer-
+// format, die Totale von der Breite, alles andere ist senkrecht wie ein Handy.
+export const FORMAT = {
+  macro: { aspect: "4:3", text: "4:3 detail frame", neg: ["no square frame", "no landscape frame"] },
+  pov_nah: { aspect: "4:3", text: "4:3 close frame", neg: ["no square frame", "no landscape frame"] },
+  fern: { aspect: "16:9", text: "16:9 wide frame", neg: ["no square frame", "no tall crop"] },
+  fern_seitlich: { aspect: "16:9", text: "16:9 wide frame", neg: ["no square frame", "no tall crop"] },
+};
+
+const FORMAT_STANDARD = {
+  aspect: "9:16",
+  text: "vertical 9:16 phone frame",
+  neg: ["no square frame", "no landscape frame"],
+};
+
+export function formatFuer(wahl) {
+  return FORMAT[wahl?.kamera] ?? FORMAT_STANDARD;
+}
+
 // Der Sperrtext hängt am Werkzeug, nicht an der Handlung.
 const LOCK = {
   penis: "Von oben liegt sein Körper davor, die Eichel ist nicht zu sehen.",
@@ -573,6 +592,7 @@ export function plan(wahl) {
   if (wahl?.fesseln && wahl.fesseln !== "keine") zeilen.push({ label: "Fesselung", wert: wahl.fesseln });
   if (wahl?.quelle !== null && wahl?.quelle !== undefined) zeilen.push({ label: "Wie wird aufgenommen", wert: QUELLEN[wahl.quelle] });
   if (wahl?.kamera && CAMS[wahl.kamera]) zeilen.push({ label: "Kamerawinkel", wert: CAMS[wahl.kamera].label });
+  if (wahl?.kamera) zeilen.push({ label: "Format", wert: formatFuer(wahl).aspect });
   if (wahl?.winkel === "alle") zeilen.push({ label: "Winkelfilter", wert: "alle Winkel der Quelle" });
   if (wahl?.aufnahme) zeilen.push({ label: "Aufnahme", wert: wahl.aufnahme });
   if (g) zeilen.push({ label: "Ihr Gesicht", wert: g.label });
@@ -649,12 +669,14 @@ export function buildPrompt(wahl) {
   const fest = [];
   const weich = [];
   const fern = wahl?.quelle === 2;
+  const fmt = formatFuer(wahl);
 
-  // 1. Kamera, Höhe, Neigung, Bildrand-Anker
+  // 1. Kamera, Format, Höhe, Neigung, Bildrand-Anker. Das Format steht vorn,
+  // damit es beim Kürzen nicht als Erstes fällt.
   const cam = camText(wahl);
   fest.push(fern
-    ? `amateur photo, shot on a phone from a distance, nobody holding it, camera ${cam}`
-    : `amateur phone photo, shot handheld, camera ${cam}`);
+    ? `amateur photo, shot on a phone from a distance, nobody holding it, ${fmt.text}, camera ${cam}`
+    : `amateur phone photo, shot handheld, ${fmt.text}, camera ${cam}`);
 
   // 2. Vertikale Achse und Rollen
   const art = artVon(wahl);
@@ -752,7 +774,8 @@ export function buildNegative(wahl) {
   const b = bildSatz(wahl);
   const g = gesichtSatz(wahl);
   const crop = anschnittId(wahl);
-  const teile = [...NEG_BASIS, ...NEGREF];
+  const fmt = formatFuer(wahl);
+  const teile = [...NEG_BASIS, ...fmt.neg, ...NEGREF];
 
   // Eigener Text zuerst, damit er beim Kürzen nicht als Erstes fällt.
   if (wahl?.negativ) teile.push(wahl.negativ.trim());

@@ -9,6 +9,7 @@ import PromptBaukasten from "@/components/scene/PromptBaukasten";
 import PromptImages from "@/components/scene/PromptImages";
 import PromptResult from "@/components/scene/PromptResult";
 import OptionSelect from "@/components/studio/OptionSelect";
+import SignedImage from "@/components/studio/SignedImage";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
@@ -17,11 +18,13 @@ import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 // Ablauf: bauen, schreiben, Personen wählen, Modell, senden.
-// Wer gebraucht wird, steht im Prompt. Die Person wird gewählt, nicht ihre Referenz:
-// welche Bilder mitgehen, entscheidet allein die Bildliste.
+// Wer gebraucht wird, steht im Prompt. Eine Person bringt nur ihre markierten
+// Referenzfotos mit, nicht ihren ganzen Ordner. Das Format kommt aus dem
+// gewählten Winkel und wird als echter Wert gesendet, nicht als Text.
 export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
+  const [aspect, setAspect] = useState("auto");
   const [personIds, setPersonIds] = useState([]);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("1K");
@@ -46,6 +49,13 @@ export default function PromptStudio() {
   const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
   const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
+  // Referenzfotos einer Person. Ist noch keins markiert, gilt der Ordner.
+  const refsOf = (set) => {
+    const refs = (set?.ref_ids ?? []).filter(Boolean);
+    return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
+  };
+  const refCount = (set) => (set?.ref_ids ?? []).filter(Boolean).length;
+
   // Wer im Bild ist, steht im Prompt. Wortgrenzen, damit "woman" kein "man" liefert.
   const brauchtSie = /\b(woman|women)\b/i.test(prompt);
   const brauchtIhn = /\b(man|men)\b/i.test(prompt);
@@ -57,11 +67,11 @@ export default function PromptStudio() {
     brauchtIhn && !hatIhn ? "ihn" : "",
   ].filter(Boolean);
 
-  // Vorschaubild je Person.
+  // Vorschaubild je Person: das erste Referenzfoto, sonst das erste Ordnerbild.
   useEffect(() => {
     let active = true;
     const paare = sets
-      .map((set) => ({ setId: set.id, assetId: (set.asset_ids ?? []).filter(Boolean)[0] }))
+      .map((set) => ({ setId: set.id, assetId: refsOf(set)[0] }))
       .filter((entry) => entry.assetId);
     if (!paare.length) {
       setBilder({});
@@ -89,7 +99,7 @@ export default function PromptStudio() {
     });
   };
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
     if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
@@ -97,6 +107,7 @@ export default function PromptStudio() {
       setSaved(false);
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
+    if (builtAspect) setAspect(builtAspect);
   };
 
   // Was der Prompt nicht mehr braucht, fällt aus der Auswahl.
@@ -109,12 +120,14 @@ export default function PromptStudio() {
     }));
   }, [brauchtSie, brauchtIhn, needed, sets]);
 
-  // Alle Bilder der gewählten Personen. Nichts wird automatisch abgewählt.
+  // Nur die markierten Referenzfotos der gewählten Personen. Nichts wird
+  // automatisch abgewählt, jedes Bild ist einzeln abwählbar.
   useEffect(() => {
     let active = true;
-    const wanted = personIds.flatMap((id) => (sets.find((row) => row.id === id)?.asset_ids ?? [])
-      .filter(Boolean)
-      .map((assetId) => ({ assetId, setId: id })));
+    const wanted = personIds.flatMap((id) => {
+      const set = sets.find((row) => row.id === id);
+      return refsOf(set).map((assetId) => ({ assetId, setId: id }));
+    });
     if (!wanted.length) {
       setPersonAssets([]);
       setExcluded([]);
@@ -129,6 +142,11 @@ export default function PromptStudio() {
       });
     return () => { active = false; };
   }, [personIds, sets]);
+
+  const ohneMarke = personIds.filter((id) => {
+    const set = sets.find((row) => row.id === id);
+    return set && !refCount(set);
+  });
 
   const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
   const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
@@ -176,7 +194,7 @@ export default function PromptStudio() {
 
       const finalPrompt = prompt.trim();
       const response = await editImage({
-        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect: "auto", resolution },
+        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect, resolution },
       });
       if (response?.error) throw new Error(response.error);
       const { width, height } = await imageSize(response.image);
@@ -264,7 +282,7 @@ export default function PromptStudio() {
                       <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {frauen.map((set) => (
-                          <Kachel key={set.id} set={set} bild={bilder[set.id]}
+                          <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
                             aktiv={personIds.includes(set.id)} bei={() => waehle(false, set.id)} />
                         ))}
                         {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
@@ -277,7 +295,7 @@ export default function PromptStudio() {
                       <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? "" : " · fehlt"}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {maenner.map((set) => (
-                          <Kachel key={set.id} set={set} bild={bilder[set.id]}
+                          <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
                             aktiv={personIds.includes(set.id)} bei={() => waehle(true, set.id)} />
                         ))}
                         {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
@@ -287,6 +305,14 @@ export default function PromptStudio() {
                 </div>
               )}
             </div>
+
+            {personIds.length > 0 && (
+              <p className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${ohneMarke.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40 text-muted-foreground"}`}>
+                {ohneMarke.length
+                  ? `${ohneMarke.map((id) => nameOfSet(id)).join(" und ")} hat noch kein Referenzfoto. Solange gilt der ganze Ordner. Unter Referenzen die Fotos markieren, die mitgehen sollen.`
+                  : "Es gehen nur die markierten Referenzfotos mit."}
+              </p>
+            )}
 
             {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
 
@@ -306,6 +332,21 @@ export default function PromptStudio() {
               <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[13px] text-muted-foreground">Format</span>
+              {["auto", "9:16", "3:4", "4:3", "1:1", "16:9"].map((wert) => (
+                <Button
+                  key={wert}
+                  type="button"
+                  size="sm"
+                  variant={aspect === wert ? "secondary" : "outline"}
+                  onClick={() => setAspect(wert)}
+                >
+                  {wert === "auto" ? "wie das Bild" : wert}
+                </Button>
+              ))}
+            </div>
+
             {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
           </div>
 
@@ -315,7 +356,7 @@ export default function PromptStudio() {
             {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
             {cost && (
               <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">
-                <span>{cost.images} Bilder · {model}</span>
+                <span>{cost.images} Bilder · {model} · {aspect === "auto" ? "Format wie das Bild" : aspect}</span>
                 <span>≈ {cost.credits} Credits</span>
               </p>
             )}
@@ -343,19 +384,25 @@ export default function PromptStudio() {
   );
 }
 
-function Kachel({ set, bild, aktiv, bei }) {
+// Kachel je Person: Gesicht aus dem ersten Referenzfoto, Zahl der Marken daneben.
+function Kachel({ set, bild, refs, aktiv, bei }) {
   return (
     <button
       type="button"
       onClick={bei}
-      title={set.name}
+      title={refs ? `${set.name} · ${refs} Referenzfotos` : `${set.name} · kein Referenzfoto`}
       className={`relative h-16 w-14 overflow-hidden rounded-lg border-2 ${aktiv ? "border-primary" : "border-border"}`}
     >
       {bild ? (
-        <img src={bild} alt={set.name} className="h-full w-full object-cover" />
+        <SignedImage image={{ file_uri: bild }} className="h-full w-full object-cover" />
       ) : (
         <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
           {set.name.slice(0, 2)}
+        </span>
+      )}
+      {refs > 0 && (
+        <span className="absolute right-0 top-0 rounded-bl bg-emerald-600 px-1 text-[10px] font-medium text-white">
+          {refs}
         </span>
       )}
       {aktiv && (

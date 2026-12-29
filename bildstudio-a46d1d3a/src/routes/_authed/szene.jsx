@@ -39,15 +39,57 @@ import {
 } from "@/lib/scenePageUtils";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-// Eigener Prompt: true = der Text geht unverändert raus, ohne Prüfung und ohne Zusätze.
+// Eigener Prompt: true = der Text geht unveraendert raus, ohne Pruefung und ohne Zusaetze.
 const RAW_PROMPT = true;
 
+// Das Format haengt am Winkel, ist aber ueberstimmbar. Es steht als Textzeile
+// vorn im Prompt und als echter Wert am Lauf.
+const FORMATS = [
+  ["", "wie der Winkel"],
+  ["9:16", "9:16 hoch"],
+  ["3:4", "3:4 hoch"],
+  ["4:3", "4:3 nah"],
+  ["1:1", "1:1 quadratisch"],
+  ["16:9", "16:9 breit"],
+];
+
+const FORMAT_TEXT = {
+  "9:16": "vertical 9:16 phone frame",
+  "3:4": "3:4 portrait frame",
+  "4:3": "4:3 close frame",
+  "1:1": "square 1:1 frame",
+  "16:9": "16:9 wide frame",
+};
+
+const FORMAT_NEG = {
+  "9:16": ["no square frame", "no landscape frame"],
+  "3:4": ["no square frame", "no landscape frame"],
+  "4:3": ["no square frame", "no tall crop"],
+  "1:1": ["no landscape frame"],
+  "16:9": ["no square frame", "no tall crop"],
+};
+
+// Die Formatzeile gehoert hinter die neun festen Fehlerbilder, nicht ans Ende.
+function mitFormatNeg(neg, zusatz) {
+  if (!zusatz || !zusatz.length) return neg;
+  const teile = String(neg ?? "").split(", ").filter(Boolean);
+  const frisch = zusatz.filter((eintrag) => !teile.includes(eintrag));
+  if (!frisch.length) return neg;
+  return [...teile.slice(0, 9), ...frisch, ...teile.slice(9)].join(", ");
+}
+
+// Referenzfotos einer Person. Ist noch keins markiert, gilt der Ordner.
+const refIdsOf = (set) => {
+  const refs = (set?.ref_ids ?? []).filter(Boolean);
+  return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
+};
+
 export const Route = createFileRoute("/_authed/szene")({
-  head: () => ({ meta: [{ title: "Bildgenerierung – Bildstudio" }] }),
+  head: () => ({ meta: [{ title: "Bildgenerierung - Bildstudio" }] }),
   component: ScenePage,
 });
 
-// W1: jeder Abschnitt der Navigation setzt seinen Modus über die Route.
+// W1: jeder Abschnitt der Navigation setzt seinen Modus ueber die Route.
 function ScenePage() {
   return <SceneStudio mode="mode_scene" />;
 }
@@ -71,20 +113,22 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const [poseAsset, setPoseAsset] = useState([]);
   const [herRefs, setHerRefs] = useState([]);
   const [himRef, setHimRef] = useState(null);
-  // Optionales Nahbild deines Gesichts, zusätzlich zur Ganzkörper-Referenz.
+  // Optionales Nahbild deines Gesichts, zusaetzlich zur Ganzkoerper-Referenz.
   const [himFaceRef, setHimFaceRef] = useState(null);
   const [fails, setFails] = useState({});
   const [bgFails, setBgFails] = useState(0);
   const [baseInfo, setBaseInfo] = useState(null);
   const [recentIds, setRecentIds] = useState(() => loadRecentRefs());
   const [refsChanged, setRefsChanged] = useState(false);
-  // Das beste Modell ist vorausgewählt und steht oben in der Liste.
+  // Das beste Modell ist vorausgewaehlt und steht oben in der Liste.
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [promptEn, setPromptEn] = useState("");
   const [promptDe, setPromptDe] = useState("");
-  // Negativ-Prompt: steht getrennt und wird beim Senden angehängt.
+  // Negativ-Prompt: steht getrennt und wird beim Senden angehaengt.
   const [negative, setNegative] = useState("");
   const [aspect, setAspect] = useState("9:16");
+  // Leer heisst: das Format folgt dem Winkel.
+  const [format, setFormat] = useState("");
   const [cost, setCost] = useState(null);
   const [credits, setCredits] = useState(null);
   const [creditsAttempts, setCreditsAttempts] = useState(null);
@@ -120,9 +164,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
   // Ein neu erstellter Satz gilt, sobald er als Standard markiert ist.
   const himSets = (identityData?.items ?? []).filter((set) => set.kind === "him");
   const himSet = himSets.find((set) => set.is_default) ?? himSets[0] ?? null;
-  // Ein Gesichtsbild allein genügt, um dich erkennbar zu machen.
+  // Ein Gesichtsbild allein genuegt, um dich erkennbar zu machen.
   const hasHimSet = Boolean(himRef || himFaceRef);
-  // Namen der gespeicherten Sets: darüber werden die Referenzen eingesetzt.
+  // Namen der gespeicherten Sets: darueber werden die Referenzen eingesetzt.
   const herNames = herSets.map((set) => set.name).filter(Boolean);
   const himNames = himSets.map((set) => set.name).filter(Boolean);
   const [herName, setHerName] = useState("");
@@ -145,7 +189,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   useEffect(() => { saveSceneState(state); }, [state]);
 
-  // Basisbild zurückholen, damit es nicht bei jedem Neuladen fehlt.
+  // Basisbild zurueckholen, damit es nicht bei jedem Neuladen fehlt.
   useEffect(() => {
     const id = readBaseId();
     if (!id) return;
@@ -163,12 +207,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
     writeBaseId(base[0]?.id ?? "");
   }, [base]);
 
-  // W2: der Modus kommt ausschließlich aus der Route.
+  // W2: der Modus kommt ausschliesslich aus der Route.
   useEffect(() => {
     setState((current) => (current.mode === mode ? current : { ...current, mode }));
   }, [mode]);
 
-  // Beim Moduswechsel gehören Prompt und Ergebnis zum alten Modus.
+  // Beim Moduswechsel gehoeren Prompt und Ergebnis zum alten Modus.
   useEffect(() => {
     setPromptEn("");
     setPromptDe("");
@@ -182,13 +226,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   useEffect(() => { setFails(readFails()); }, []);
 
-  // Die verankerten Referenzen werden einmal beim Öffnen geladen. Danach gehört
-  // die Auswahl dem Nutzer: wer etwas entfernt, bekommt es nicht zurück.
+  // Die verankerten Referenzfotos werden einmal beim Oeffnen geladen. Danach
+  // gehoert die Auswahl dem Nutzer: wer etwas entfernt, bekommt es nicht zurueck.
   const refsLoaded = useRef(false);
   useEffect(() => {
     if (refsLoaded.current) return;
-    const herIds = (defaultSet?.asset_ids ?? []).filter(Boolean).slice(0, 3);
-    const himIds = (himSet?.asset_ids ?? []).slice(0, 2);
+    const herIds = refIdsOf(defaultSet).slice(0, 3);
+    const himIds = refIdsOf(himSet).slice(0, 2);
     if (!herIds.length && !himIds.some(Boolean)) return;
     refsLoaded.current = true;
     let active = true;
@@ -212,7 +256,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (himSet?.name) setHimName((current) => current || himSet.name);
   }, [himSet?.id, himSet?.name]);
 
-  // Ihre Auswahl bleibt verankert: zwei Bilder sind Pflicht, sie sollen nicht neu gewählt werden.
+  // Ihre Auswahl bleibt verankert: zwei Bilder sind Pflicht, sie sollen nicht neu gewaehlt werden.
   const herAnchored = useRef("");
   useEffect(() => {
     if (!herRefs.length) return;
@@ -232,10 +276,10 @@ export function SceneStudio({ mode = "mode_scene" }) {
     const next = availability.autoSet.resolution;
     if (!next || next === state.resolution) return;
     setState((current) => ({ ...current, resolution: next }));
-    toast(`Auflösung auf ${next} angehoben: ihr Gesicht ist im Bild.`);
+    toast("Aufloesung auf " + next + " angehoben: ihr Gesicht ist im Bild.");
   }, [availability.autoSet.resolution, state.resolution]);
 
-  // R68: der Gesichtsschutz reist als Maske mit, alles außer dem Kopf darf sich ändern.
+  // R68: der Gesichtsschutz reist als Maske mit, alles ausser dem Kopf darf sich aendern.
   const faceMaskOn = Boolean(state.faceProtect) && scene?.her_face_in_frame !== false;
 
   // Greyed selections fall back to the first valid option, and say why.
@@ -251,7 +295,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const features = (herRefs[0]?.feature_list ?? []).filter((entry) => entry?.visible && entry.label).slice(0, 3).map((entry) => ({ label: entry.label, visible: true }));
   const ids = {
     baseAssetId: base[0]?.id ?? "",
-    // Was abgewählt ist, reist nicht mit und kostet nichts.
+    // Was abgewaehlt ist, reist nicht mit und kostet nichts.
     identityAssetIds: herRefs.filter((asset) => !excluded.includes(asset.id)).map((asset) => asset.id),
     envAssetId: excluded.includes("env") ? null : envAsset[0]?.id ?? null,
     toyAssetId: excluded.includes("toy") ? null : toyAsset[0]?.id ?? null,
@@ -262,7 +306,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     toyId: state.toyId || null, holderId: state.holderId || null, penState: state.penState || null,
     toyState: state.toyState || null, amount: state.amount || null, squirt: state.squirt || "off",
     outfit: state.outfit, outfitColor: state.outfitColor, sourceClothed: state.sourceClothed,
-    // Block 3: du im Bild. Ohne Wahl gilt: Paarszene nur Körper, Soloszene nicht im Bild.
+    // Block 3: du im Bild. Ohne Wahl gilt: Paarszene nur Koerper, Soloszene nicht im Bild.
     hisHeadMode: state.hisHeadMode || (scene?.with_man ? "anonymous" : "off"),
     hisPose: state.hisPose || null, himPose: state.himPose || null, feet: state.feet || "none",
     himAssetId: himRef && !excluded.includes(himRef.id) ? himRef.id : null,
@@ -280,7 +324,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     });
   };
 
-  // Der Akt ist die erste Wahl: Umfeld und Haltungen bleiben leer, bis sie gewählt sind.
+  // Der Akt ist die erste Wahl: Umfeld und Haltungen bleiben leer, bis sie gewaehlt sind.
   const pickScene = (id) => {
     const next = scenes.find((entry) => entry.id === id);
     const suggestion = computeAvailability({ ...state, hasHimSet, scene: next, scenes }).suggestedResolution;
@@ -298,7 +342,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       const valid = list.filter((option) => !rules.hidden[key][option.id]);
       return valid.length ? valid[Math.floor(Math.random() * valid.length)].id : resolved[key];
     };
-    // Block 1: die Quelle wird mitgewürfelt, die Kamera folgt ihr.
+    // Block 1: die Quelle wird mitgewuerfelt, die Kamera folgt ihr.
     const sourcePool = SOURCES.filter((entry) => !rules.hidden.source[entry.id]).map((entry) => entry.id);
     const pickedSource = sourcePool.length ? sourcePool[Math.floor(Math.random() * sourcePool.length)] : resolved.source;
     const pickedCamera = cameraPool(pick, pickedSource).find((id) => !rules.hidden.camera[id]) ?? resolved.cameraId;
@@ -314,11 +358,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
     });
   };
 
-  // ---- Modus "Nur Hintergrund" (N1–N16) ----
+  // ---- Modus "Nur Hintergrund" ----
   const buildBackground = async () => {
-    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
-    if (!envAsset[0]) return toast.error("Bitte erst ein Umfeldbild wählen.");
-    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild waehlen.");
+    if (!envAsset[0]) return toast.error("Bitte erst ein Umfeldbild waehlen.");
+    if (!model) return toast.error("Bitte erst ein Modell waehlen.");
     setBusy(true);
     setError(null);
     try {
@@ -353,11 +397,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
     setBusy(true);
     setError(null);
     try {
-      // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
+      // Vor dem Absenden pruefen: der gebaute Prompt wird notfalls verbessert.
       const checked = await checkBeforeSend({ model, prompt: promptText, maxChars: hardChars });
       if (checked.problems.length) toast(checked.problems[0]);
       const finalPrompt = checked.prompt;
-      // N6: Maske invertiert, alles außer der Person.
+      // N6: Maske invertiert, alles ausser der Person.
       const mask = await cutOutMask(base[0]).catch(() => null);
       const payload = {
         model, prompt: finalPrompt, negative, resolution: state.resolution,
@@ -413,7 +457,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const sendBackground = async () => {
     if (lock.current) return;
     if (!base[0] || !envAsset[0]) return toast.error("Basisbild und Umfeldbild sind Pflicht.");
-    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    if (!model) return toast.error("Bitte erst ein Modell waehlen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
     if (runs >= 5 && !confirming) {
       setConfirming(true);
@@ -423,7 +467,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
     await runBackgroundOnce(promptEn.trim());
   };
 
-  // N14: "erneut, kürzer" baut den Prompt ohne Extras neu.
+  // N14: "erneut, kuerzer" baut den Prompt ohne Extras neu.
   const retryShorter = async () => {
     if (busy || !base[0] || !envAsset[0]) return;
     const built = await prepareBackground({
@@ -432,31 +476,31 @@ export function SceneStudio({ mode = "mode_scene" }) {
         lightId: state.lightId || null, extras: "",
       },
     }).catch(() => null);
-    if (!built || built.error) return setError(built ?? { status: 0, error: "Kürzen hat nicht geklappt." });
+    if (!built || built.error) return setError(built ?? { status: 0, error: "Kuerzen hat nicht geklappt." });
     setState((current) => ({ ...current, extras: "" }));
     setPromptEn(built.prompt_en);
     setPromptDe(built.prompt_de);
     await runBackgroundOnce(built.prompt_en);
   };
 
-  // Q10: Verwertbarkeit des Basisbildes schätzen.
+  // Q10: Verwertbarkeit des Basisbildes schaetzen.
   const checkBase = async () => {
-    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild waehlen.");
     setBusy(true);
     try {
       const seen = await analyzeImageAsset({ data: { assetId: base[0].id } });
       if (seen.error) return toast.error(seen.error);
       setBaseInfo({ frontal: seen.frontal, usable: seen.sharp, reason: seen.reason });
     } catch {
-      toast.error("Die Prüfung hat nicht geantwortet.");
+      toast.error("Die Pruefung hat nicht geantwortet.");
     } finally {
       setBusy(false);
     }
   };
 
-  // Q8: Abdeckung der Referenzen schätzen und am Bild speichern.
+  // Q8: Abdeckung der Referenzen schaetzen und am Bild speichern.
   const checkCoverage = async () => {
-    if (!herRefs.length) return toast.error("Bitte erst eine Referenz wählen.");
+    if (!herRefs.length) return toast.error("Bitte erst eine Referenz waehlen.");
     setBusy(true);
     try {
       const updated = [];
@@ -467,7 +511,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
         await base44.entities.ImageAsset.update(asset.id, { coverage: seen.coverage }).catch(() => {});
       }
       if (updated.length) setHerRefs(updated);
-      toast(updated.length ? "Abdeckung geschätzt." : "Die Schätzung hat nicht geantwortet.");
+      toast(updated.length ? "Abdeckung geschaetzt." : "Die Schaetzung hat nicht geantwortet.");
     } finally {
       setBusy(false);
     }
@@ -475,9 +519,9 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   const build = async (compactOverride = state.compact) => {
     if (background) return buildBackground();
-    if (!scene) return toast.error("Bitte erst eine Szene wählen.");
-    if (missing.length) return toast.error(`Es fehlt noch: ${missing.join(", ")}.`);
-    if (!model) return toast.error("Bitte erst ein Modell wählen.");
+    if (!scene) return toast.error("Bitte erst eine Szene waehlen.");
+    if (missing.length) return toast.error("Es fehlt noch: " + missing.join(", ") + ".");
+    if (!model) return toast.error("Bitte erst ein Modell waehlen.");
     setBusy(true);
     setError(null);
     try {
@@ -489,7 +533,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
       if (built.error) return setError(built);
       setPromptEn(built.prompt_en);
       setPromptDe(built.prompt_de);
-      setAspect(built.aspect_ratio);
+      // Das eigene Format schlaegt das des Winkels.
+      setAspect(format || built.aspect_ratio);
       setCost(built.cost_estimate);
       setCredits(built.credits_estimate);
       setCreditsAttempts(built.credits_attempts ?? null);
@@ -515,22 +560,25 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (background) return sendBackground();
     if (lock.current) return;
     const usedModel = modelOverride ?? model;
-    if (!scene) return toast.error("Bitte erst eine Szene wählen.");
-    if (missing.length) return toast.error(`Es fehlt noch: ${missing.join(", ")}.`);
-    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
-    if (!usedModel) return toast.error("Bitte erst ein Modell wählen.");
+    if (!scene) return toast.error("Bitte erst eine Szene waehlen.");
+    if (missing.length) return toast.error("Es fehlt noch: " + missing.join(", ") + ".");
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild waehlen.");
+    if (!usedModel) return toast.error("Bitte erst ein Modell waehlen.");
     if (!promptEn.trim()) return toast.error("Bitte erst den Prompt bauen.");
-    if (promptEn.length > hardChars) return toast.error(`Der Prompt ist zu lang (${promptEn.length} Zeichen, erlaubt ${hardChars}).`);
-    // Block 10: fehlt der Identitätsblock, wird er vorangestellt.
+    if (promptEn.length > hardChars) return toast.error("Der Prompt ist zu lang (" + promptEn.length + " Zeichen, erlaubt " + hardChars + ").");
+    // Block 10: fehlt der Identitaetsblock, wird er vorangestellt.
     let prompt = promptEn.trim();
+    // Das Format steht vorn im Text, damit das Modell die Flaeche richtig fuellt.
+    const formatText = FORMAT_TEXT[aspect] ?? "";
+    if (formatText && !prompt.startsWith(formatText)) prompt = formatText + ". " + prompt;
     if (RAW_PROMPT) {
-      // Eigener Text: nichts einsetzen, nichts prüfen.
+      // Eigener Text: nichts einsetzen, nichts pruefen.
     } else if (!new RegExp(IDENTITY_MARKER, "i").test(prompt)) {
-      prompt = `${BLOCKS.identityCompact.en} ${prompt}`;
+      prompt = BLOCKS.identityCompact.en + " " + prompt;
       setPromptEn(prompt);
-      toast("Der Identitätsblock fehlte und wurde eingesetzt.");
+      toast("Der Identitaetsblock fehlte und wurde eingesetzt.");
     }
-    // Physik: Körperteile und Handlungen müssen zur gewählten Position passen.
+    // Physik: Koerperteile und Handlungen muessen zur gewaehlten Position passen.
     // Was kollidiert, wird sofort blockiert, bevor eine Anfrage rausgeht.
     const physics = RAW_PROMPT ? { blocked: false, problems: [] } : physicsCheck({ selection, scene, prompt });
     if (physics.blocked) {
@@ -545,8 +593,8 @@ export function SceneStudio({ mode = "mode_scene" }) {
     lock.current = true;
     setBusy(true);
     setError(null);
-    // Vor dem Absenden prüfen: der gebaute Prompt wird notfalls verbessert.
-    // Die gewählte Einführung ist ein Fakt und darf nicht umgeschrieben werden.
+    // Vor dem Absenden pruefen: der gebaute Prompt wird notfalls verbessert.
+    // Die gewaehlte Einfuehrung ist ein Fakt und darf nicht umgeschrieben werden.
     const contact = selection.penState ? penContactOf(selection.penState, { anal: scene?.group === "anal" }) : null;
     const checked = RAW_PROMPT ? { prompt, problems: [] } : await checkBeforeSend({
       model: usedModel, prompt, aspect, maxChars: hardChars,
@@ -557,12 +605,14 @@ export function SceneStudio({ mode = "mode_scene" }) {
       prompt = checked.prompt;
       setPromptEn(prompt);
     }
-    // Block 5: Detailaufnahmen brauchen eine größere Kopfmaske.
+    // Das Format steht als Verbot hinter den neun festen Fehlerbildern.
+    const negFinal = mitFormatNeg(negative, FORMAT_NEG[aspect] ?? []);
+    // Block 5: Detailaufnahmen brauchen eine groessere Kopfmaske.
     const mask = faceMaskOn && base[0]?.width
       ? protectHeadMask(base[0].width, base[0].height, { detail: DETAIL_CAMERAS.includes(state.cameraId) })
       : null;
     const payload = {
-      model: usedModel, prompt, negative, aspect, resolution: state.resolution, faceMask: Boolean(mask),
+      model: usedModel, prompt, negative: negFinal, aspect, resolution: state.resolution, faceMask: Boolean(mask),
       ...(mask ? { mask } : {}), ...selection, ...ids,
     };
     try {
@@ -584,7 +634,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       try {
         asset = await uploadAsset({
           dataUrl: response.image, width, height, kind: "result",
-          extra: { prompt: payload.prompt, model: usedModel, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((asset) => asset.id), himRef?.id].filter(Boolean) },
+          extra: { prompt: payload.prompt, model: usedModel, resolution: state.resolution, scene_id: scene.id, reference_ids: [base[0]?.id, ...herRefs.map((eintrag) => eintrag.id), himRef?.id].filter(Boolean) },
         });
         run = await base44.entities.Run.create({
           scene_id: scene.id, prompt_en: payload.prompt, model: usedModel, resolution: state.resolution,
@@ -604,13 +654,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
       markPending(false);
       queryClient.invalidateQueries({ queryKey: ["assets"] });
 
-      // Gesichts-, Körper- und Anatomieprüfung laufen zusammen (C5).
+      // Gesichts-, Koerper- und Anatomiepruefung laufen zusammen.
       const identityRef = herRefs[0]?.id;
       const envRef = envAsset[0]?.id ?? null;
       const wantFace = availability.faceCheck && Boolean(identityRef);
       const wantBody = availability.bodyCheck && Boolean(identityRef);
       const wantHim = availability.faceCheck && state.hisHeadMode === "visible" && Boolean(himRef?.id);
-      // Block 3/5: die Anatomieprüfung liest dieselbe Auswahl wie der Prompt.
+      // Block 3/5: die Anatomiepruefung liest dieselbe Auswahl wie der Prompt.
       const frame = himFrame(scene, selection.hisHeadMode);
       const wantAnatomy = sceneAssertions(scene, state.cameraId, { envRef: Boolean(envRef), squirt: state.squirt, toyId: state.toyId, penState: state.penState, himInFrame: frame.present, feet: state.feet }).length > 0;
       const anatomyArgs = { resultAssetId: asset.id, sceneId: scene.id, cameraId: state.cameraId, envAssetId: envRef, squirt: state.squirt, toyId: state.toyId, penState: state.penState, hisHeadMode: selection.hisHeadMode, feet: state.feet };
@@ -625,26 +675,26 @@ export function SceneStudio({ mode = "mode_scene" }) {
       if (identity) {
         await base44.entities.ImageAsset.update(asset.id, { verdict: identity.verdict }).catch(() => {});
         await base44.entities.Run.update(run.id, { verdict: identity.verdict }).catch(() => {});
-        setResult((current) => (current ? { ...current, verdict: identity.verdict, score: identity.score, verdictKind: face ? "Gesicht" : "Körper" } : current));
+        setResult((current) => (current ? { ...current, verdict: identity.verdict, score: identity.score, verdictKind: face ? "Gesicht" : "Koerper" } : current));
       }
       if (him && !him.error) {
-        const verdictKindHim = state.hisHeadMode === "visible" ? "Gesicht" : "Körper";
+        const verdictKindHim = state.hisHeadMode === "visible" ? "Gesicht" : "Koerper";
         await base44.entities.Run.update(run.id, { verdict_him: him.verdict, verdictKindHim }).catch(() => {});
-        // Block 1: das Badge nennt die Art der Prüfung.
+        // Block 1: das Badge nennt die Art der Pruefung.
         setResult((current) => (current ? { ...current, verdictHim: him.verdict, verdictKindHim } : current));
       }
       if (anatomy && !anatomy.error) {
         const repeated = repeatedFindings(previousFindings.current, anatomy.findings ?? []);
         previousFindings.current = anatomy.findings ?? [];
-        // R88: der Hintergrund steckt als eigener Fakt in derselben Prüfung.
-        const background = (anatomy.findings ?? []).find((finding) => finding.assertion === "background_matches_env_ref");
-        const verdictBackground = background ? (background.result === "ok" ? "ok" : "fail") : "none";
+        // R88: der Hintergrund steckt als eigener Fakt in derselben Pruefung.
+        const backgroundFinding = (anatomy.findings ?? []).find((finding) => finding.assertion === "background_matches_env_ref");
+        const verdictBackground = backgroundFinding ? (backgroundFinding.result === "ok" ? "ok" : "fail") : "none";
         await base44.entities.Run.update(run.id, {
           verdict_anatomy: anatomy.verdict_anatomy, findings: anatomy.findings, verdict_background: verdictBackground,
         }).catch(() => {});
         setResult((current) => (current ? { ...current, verdictAnatomy: anatomy.verdict_anatomy, findings: anatomy.findings, verdictBackground } : current));
         setRepeatHint(repeated);
-        // R120: zwei Fehlschläge machen die Szene dauerhaft risikoreich.
+        // R120: zwei Fehlschlaege machen die Szene dauerhaft risikoreich.
         if (anatomy.verdict_anatomy === "fail") setFails((current) => ({ ...current, [scene.id]: countFail(scene.id) }));
       }
     } catch (thrown) {
@@ -676,7 +726,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setResult({ image: response.image, assetId: asset.id, width, height });
       queryClient.invalidateQueries({ queryKey: ["assets"] });
     } catch {
-      setError({ status: 0, error: "Flüssigkeit nachsetzen hat nicht geklappt." });
+      setError({ status: 0, error: "Fluessigkeit nachsetzen hat nicht geklappt." });
     } finally {
       setBusy(false);
     }
@@ -722,11 +772,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
     setBusy(true);
     setError(null);
     try {
-      const prompt = `fix only this: ${failed.map((finding) => finding.assertion.replaceAll("_", " ")).join(", ")}; keep everything else unchanged`;
+      const prompt = "fix only this: " + failed.map((finding) => finding.assertion.replaceAll("_", " ")).join(", ") + "; keep everything else unchanged";
       const usedModel = model || DEFAULT_EDIT_MODEL;
-      // R71: der Fix-Pass übergibt die Identitätsreferenz als echtes Eingabebild.
+      // R71: der Fix-Pass uebergibt die Identitaetsreferenz als echtes Eingabebild.
       const reference = herRefs[0] ? await assetForEditor(herRefs[0]) : null;
-      // Die Maske deckt nur die Flüssigkeit ab: betrifft der Fehler etwas anderes,
+      // Die Maske deckt nur die Fluessigkeit ab: betrifft der Fehler etwas anderes,
       // darf sie nicht im Weg stehen.
       const fluidIssue = failed.some((finding) => /fluid|semen|squirt|urethra|vulva/i.test(finding.assertion));
       const response = await editImage({
@@ -763,7 +813,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
   const useAsBase = async () => {
     if (!result?.assetId) return;
-    if (result.verdictAnatomy === "fail" && !window.confirm("Die Anatomieprüfung ist fehlgeschlagen. Trotzdem als Referenz verwenden?")) return;
+    if (result.verdictAnatomy === "fail" && !window.confirm("Die Anatomiepruefung ist fehlgeschlagen. Trotzdem als Referenz verwenden?")) return;
     const asset = await base44.entities.ImageAsset.get(result.assetId).catch(() => null);
     if (!asset) return;
     setBase([await assetForEditor(asset)]);
@@ -771,11 +821,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
   };
 
   const savePreset = async () => {
-    if (!scene) return toast.error("Bitte erst eine Szene wählen.");
+    if (!scene) return toast.error("Bitte erst eine Szene waehlen.");
     const camera = CAMERAS.find((entry) => entry.id === state.cameraId);
     try {
       await base44.entities.ScenePreset.create({
-        name: `${scene.label_de}${camera ? ` · ${camera.label}` : ""}`,
+        name: scene.label_de + (camera ? " - " + camera.label : ""),
         scene_id: scene.id, pen_state: state.penState || "", toy_id: state.toyId || "", toy_state: state.toyState || "",
         toy_holder: state.holderId || "", env_id: state.envId, env_asset_id: envAsset[0]?.id ?? "",
         outfit_id: state.outfit, outfit_color: state.outfitColor,
@@ -814,7 +864,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       resolution: preset.resolution || "1K",
       extras: preset.extras ?? "",
     };
-    // Jede Änderung, die die Regeln erzwingen, wird gemeldet.
+    // Jede Aenderung, die die Regeln erzwingen, wird gemeldet.
     const presetScene = scenes.find((entry) => entry.id === next.sceneId) ?? null;
     const { selection: resolved, changes } = resolveSelection({ scene: presetScene, scenes, selection: next, hasHimSet });
     setState((current) => ({ ...current, ...resolved }));
@@ -833,7 +883,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
   };
 
   const writeExtras = async () => {
-    if (!base[0]) return toast.error("Bitte erst ein Basisbild wählen.");
+    if (!base[0]) return toast.error("Bitte erst ein Basisbild waehlen.");
     setBusy(true);
     try {
       const suggestion = await writeEditPrompt({
@@ -849,50 +899,51 @@ export function SceneStudio({ mode = "mode_scene" }) {
     }
   };
 
-  // Ihre Referenzen bleiben verankert: jede Änderung wandert ins Set und
-  // wird beim nächsten Öffnen wieder gesetzt.
+  // Ihre Referenzfotos bleiben verankert: jede Aenderung wandert in die
+  // Referenzliste und wird beim naechsten Oeffnen wieder gesetzt. Der Ordner
+  // bleibt, wie er ist.
   async function anchorHerRefs(refs) {
     const assetIds = refs.map((asset) => asset.id);
     try {
-      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { asset_ids: assetIds, is_default: true });
-      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, is_default: true });
+      if (defaultSet) await base44.entities.IdentitySet.update(defaultSet.id, { ref_ids: assetIds, is_default: true });
+      else if (assetIds.length) await base44.entities.IdentitySet.create({ name: "Sie", kind: "her", asset_ids: assetIds, ref_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Referenzen konnten nicht verankert werden.");
     }
   }
 
-  // Die Du-Referenz bleibt verankert: Ganzkörper und Gesicht landen im Set
-  // und werden beim nächsten Öffnen wieder gesetzt.
+  // Die Du-Referenz bleibt verankert: Ganzkoerper und Gesicht landen in der
+  // Referenzliste und werden beim naechsten Oeffnen wieder gesetzt.
   const anchorHimRef = async (asset, face) => {
-    // Zwei feste Plätze: Ganzkörper bleibt Ganzkörper, Gesicht bleibt Gesicht.
+    // Zwei feste Plaetze: Ganzkoerper bleibt Ganzkoerper, Gesicht bleibt Gesicht.
     const assetIds = [asset?.id ?? "", face?.id ?? ""];
     try {
-      if (himSet) await base44.entities.IdentitySet.update(himSet.id, { asset_ids: assetIds, is_default: true });
-      else if (assetIds.some(Boolean)) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds, is_default: true });
+      if (himSet) await base44.entities.IdentitySet.update(himSet.id, { ref_ids: assetIds, is_default: true });
+      else if (assetIds.some(Boolean)) await base44.entities.IdentitySet.create({ name: "Du", kind: "him", asset_ids: assetIds.filter(Boolean), ref_ids: assetIds, is_default: true });
       queryClient.invalidateQueries({ queryKey: ["identity-sets"] });
     } catch {
       toast.error("Die Du-Referenz konnte nicht gespeichert werden.");
     }
   };
 
-  // Ein Name setzt die Referenzen seines Sets ein und macht es zum Standard.
+  // Ein Name setzt die Referenzfotos seines Sets ein und macht es zum Standard.
   const applyIdentityName = async (kind, name) => {
     const wanted = String(name ?? "").trim().toLowerCase();
     const pool = kind === "her" ? herSets : himSets;
     const set = pool.find((row) => String(row.name ?? "").trim().toLowerCase() === wanted);
     if (!set) {
-      return toast.error(`Kein Referenz-Set mit dem Namen „${String(name).trim()}". Erst unter Referenzen anlegen.`);
+      return toast.error('Kein Referenz-Set mit dem Namen "' + String(name).trim() + '". Erst unter Referenzen anlegen.');
     }
-    const assets = (await Promise.all((set.asset_ids ?? []).filter(Boolean).map((id) => base44.entities.ImageAsset.get(id).catch(() => null))))
+    const assets = (await Promise.all(refIdsOf(set).map((id) => base44.entities.ImageAsset.get(id).catch(() => null))))
       .filter(Boolean);
-    if (!assets.length) return toast.error(`Im Set „${set.name}" sind keine Bilder mehr vorhanden.`);
+    if (!assets.length) return toast.error('Im Set "' + set.name + '" ist kein Referenzfoto markiert.');
     if (kind === "her") setHerRefs(assets.slice(0, 3));
     else {
       setHimRef(assets[0] ?? null);
       setHimFaceRef(assets[1] ?? null);
     }
-    // Das Basisbild ist das Ganzkörperfoto derselben Person.
+    // Das Basisbild ist das Ganzkoerperfoto derselben Person.
     const full = assets.find((asset) => (asset.coverage ?? []).includes("full")) ?? assets[0];
     const source = full ? await assetForEditor(full).catch(() => null) : null;
     if (source) setBase([source]);
@@ -905,15 +956,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
     } catch {
       // Die Auswahl gilt auch ohne Verankerung.
     }
-    toast.success(`Referenzen von ${set.name} eingesetzt${source ? ", Basisbild gesetzt" : ""}.`);
+    toast.success("Referenzen von " + set.name + " eingesetzt" + (source ? ", Basisbild gesetzt" : "") + ".");
   };
 
   const swapRef = (row, asset) => {
     if (busy) return toast("Ein Lauf ist gesperrt. Bitte warten.");
-    if (!["upload", "result"].includes(asset.kind)) return toast.error("Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar.");
+    if (!["upload", "result"].includes(asset.kind)) return toast.error("Umfeld- und Spielzeugbilder sind nicht als Referenz waehlbar.");
     if (base[0]?.hash && asset.hash && base[0].hash === asset.hash) toast("Das ist dasselbe Bild wie das Basisbild.");
     if (asset.kind === "upload" && Math.min(asset.width ?? 0, asset.height ?? 0) < 700) toast("Die Referenz ist klein, das Gesicht wird unscharf.");
-    if (asset.kind === "result") toast("Ergebnisbild als Referenz: Drift möglich, besser das Original nehmen.");
+    if (asset.kind === "result") toast("Ergebnisbild als Referenz: Drift moeglich, besser das Original nehmen.");
     if (row === "her") {
       setHerRefs((current) => (current.some((entry) => entry.id === asset.id) ? current : [...current, asset].slice(0, 3)));
     } else if (row === "himFace") {
@@ -936,7 +987,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
       setHimFaceRef(null);
       anchorHimRef(himRef, null);
     } else {
-      // Bewusst entfernt: auch die Verankerung wird leer, sonst käme das Bild zurück.
+      // Bewusst entfernt: auch die Verankerung wird leer, sonst kaeme das Bild zurueck.
       const next = herRefs.filter((entry) => entry.id !== id);
       setHerRefs(next);
       if (!next.length) anchorHerRefs([]);
@@ -944,17 +995,17 @@ export function SceneStudio({ mode = "mode_scene" }) {
     if (result) setRefsChanged(true);
   };
 
-  // Der Ausschnitt hängt an Quelle, Szene und Kopfmodus: was wegfällt, wird benannt.
+  // Der Ausschnitt haengt an Quelle, Szene und Kopfmodus: was wegfaellt, wird benannt.
   const cameraEntry = CAMERAS.find((entry) => entry.id === state.cameraId) ?? null;
   const cameraHidden = CAMERAS.filter((entry) => availability.hidden.camera[entry.id]);
   const cameraHint = [
-    cameraEntry ? `Gewählt: ${cameraEntry.de}.` : "Bitte eine Perspektive wählen.",
+    cameraEntry ? "Gewaehlt: " + cameraEntry.de + "." : "Bitte eine Perspektive waehlen.",
     cameraHidden.length
-      ? `Fällt weg: ${cameraHidden.map((entry) => entry.label).join(", ")}. Quelle, Szene oder Kopfmodus lassen sie nicht zu.`
+      ? "Faellt weg: " + cameraHidden.map((entry) => entry.label).join(", ") + ". Quelle, Szene oder Kopfmodus lassen sie nicht zu."
       : "",
   ].filter(Boolean).join(" ");
 
-  // Q9–Q12: Ampel, Bedarf und Sperre aus der Abdeckung der Referenzen.
+  // Q9-Q12: Ampel, Bedarf und Sperre aus der Abdeckung der Referenzen.
   const plan = referencePlan({
     scene, mode: state.mode, himIdentified: hasHimSet && state.hisHeadMode === "visible",
     baseUsable: baseInfo?.usable !== false, baseFrontal: baseInfo?.frontal !== false, refs: herRefs,
@@ -976,16 +1027,16 @@ export function SceneStudio({ mode = "mode_scene" }) {
       ...(!scene || state.envId || envAsset[0] ? [] : ["Umfeld"]),
       ...(!scene || state.lightId ? [] : ["Licht"]),
       ...(!scene || state.outfit ? [] : ["Aussehen"]),
-      ...(!scene || !availability.show.pen || state.penState ? [] : ["Einführung"]),
-      ...(!scene || !availability.show.toyState || !state.toyId || state.toyState ? [] : ["Einführung Spielzeug"]),
+      ...(!scene || !availability.show.pen || state.penState ? [] : ["Einfuehrung"]),
+      ...(!scene || !availability.show.toyState || !state.toyId || state.toyState ? [] : ["Einfuehrung Spielzeug"]),
       ...(!scene || !availability.show.amount || state.amount ? [] : ["Menge"]),
     ];
 
-  // Dieselbe Bildliste wie bei den Prompts: was abgewählt ist, reist nicht mit.
+  // Dieselbe Bildliste wie bei den Prompts: was abgewaehlt ist, reist nicht mit.
   const thumb = (asset) => (asset.thumbnail_url || asset.file_url ? { file_uri: asset.thumbnail_url || asset.file_url } : undefined);
   const sceneImages = [
     base[0] ? { key: base[0].id ?? "base", label: "Basisbild", required: true, locked: true, src: base[0].preview ?? base[0].dataUrl } : null,
-    ...herRefs.map((asset, index) => ({ key: asset.id, label: `Sie ${index + 1}`, required: index < Math.max(1, plan.need), image: thumb(asset) })),
+    ...herRefs.map((asset, index) => ({ key: asset.id, label: "Sie " + (index + 1), required: index < Math.max(1, plan.need), image: thumb(asset) })),
     himRef ? { key: himRef.id, label: "Du", required: true, image: thumb(himRef) } : null,
     himFaceRef ? { key: himFaceRef.id, label: "Du Gesicht", required: state.hisHeadMode === "visible", image: thumb(himFaceRef) } : null,
     envAsset[0] ? { key: "env", label: "Umfeld", required: true, locked: background, src: envAsset[0].preview ?? envAsset[0].dataUrl } : null,
@@ -993,13 +1044,13 @@ export function SceneStudio({ mode = "mode_scene" }) {
     poseAsset[0] ? { key: "pose", label: "Pose", required: true, src: poseAsset[0].preview ?? poseAsset[0].dataUrl } : null,
   ].filter(Boolean);
   const imageHint = !background && herRefs.length < plan.need
-    ? `${plan.need} Referenz${plan.need === 1 ? "" : "en"} sind für diese Szene Pflicht.`
+    ? plan.need + " Referenzen sind fuer diese Szene Pflicht."
     : "";
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
-  // Was nicht Pflicht ist, ist zu Beginn nicht aktiv: jedes weitere Bild kostet zusätzlich.
+  // Was nicht Pflicht ist, ist zu Beginn nicht aktiv: jedes weitere Bild kostet zusaetzlich.
   const knownImages = useRef(new Map());
-  const imageSignature = sceneImages.map((item) => `${item.key}:${item.required ? 1 : 0}`).join(",");
+  const imageSignature = sceneImages.map((item) => item.key + ":" + (item.required ? 1 : 0)).join(",");
   useEffect(() => {
     const add = [];
     const drop = [];
@@ -1032,33 +1083,33 @@ export function SceneStudio({ mode = "mode_scene" }) {
   const baseArea = (base[0]?.width ?? 0) * (base[0]?.height ?? 0);
   const baseRatio = base[0]?.width && base[0]?.height ? base[0].width / base[0].height : 0;
   const cameraRatio = (() => { const [w, h] = String(aspect ?? "").split(":").map(Number); return w && h ? w / h : 0; })();
-  // N16: ein Umfeldbild, das dem Basisbild gleicht, ändert nichts.
+  // N16: ein Umfeldbild, das dem Basisbild gleicht, aendert nichts.
   const envSame = Boolean(envAsset[0]?.hash && base[0]?.hash && envAsset[0].hash === base[0].hash);
   const backgroundWarnings = [...new Set([
     ...(envAsset[0] ? [] : ["Umfeldbild fehlt: im Hintergrundmodus sind Basisbild und Umfeldbild Pflicht."]),
-    ...(envSame ? ["Das Umfeldbild ist das Basisbild: kaum Unterschied, anderes Bild wählen."] : []),
+    ...(envSame ? ["Das Umfeldbild ist das Basisbild: kaum Unterschied, anderes Bild waehlen."] : []),
     ...builtWarnings,
   ])];
   // Section 10: jede Warnung genau einmal.
   const sceneWarnings = [...new Set([
     ...(hashClash ? ["Basisbild und Referenz sind dasselbe Bild. Die Referenz braucht ein eigenes Foto."] : []),
     ...(scene?.with_man && !hasHimSet
-      ? ["Ohne Referenz bei Du bleibt dein Gesicht außen vor. Für „Gesicht sichtbar“ zuerst dort ein Bild verankern."]
+      ? ['Ohne Referenz bei Du bleibt dein Gesicht aussen vor. Fuer "Gesicht sichtbar" zuerst dort ein Bild verankern.']
       : []),
     ...(plan.warn ? [plan.warn] : []),
-    ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufällig."] : []),
-    ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Fläche."] : []),
+    ...(plan.blocked ? ["Basisbild unbrauchbar: eine Gesichtsreferenz ist Pflicht, sonst bleibt das Gesicht zufaellig."] : []),
+    ...(baseArea && baseArea < 16384 ? ["Das Basisbild ist zu klein: mindestens 16.384 Pixel Flaeche."] : []),
     ...(state.resolution === "4K" && baseArea && baseArea < 2000000
-      ? ["Basisbild ist unter 2 Megapixel. Für 4K bitte erst hochskalieren."] : []),
+      ? ["Basisbild ist unter 2 Megapixel. Fuer 4K bitte erst hochskalieren."] : []),
     ...(baseRatio && cameraRatio && Math.abs(Math.log(baseRatio / cameraRatio)) > 0.2
-      ? ["Das Basisbild hat ein anderes Seitenverhältnis als die Perspektive: es wird beschnitten."] : []),
-    ...((fails[state.sceneId] ?? 0) >= 2 ? ["Diese Szene ist dauerhaft risikoreich: zwei Anatomieprüfungen sind gescheitert."] : []),
-    ...(spent >= 200 ? [`In dieser Sitzung sind schon ≈ ${spent} Credits verbraucht.`] : []),
+      ? ["Das Basisbild hat ein anderes Seitenverhaeltnis als die Perspektive: es wird beschnitten."] : []),
+    ...((fails[state.sceneId] ?? 0) >= 2 ? ["Diese Szene ist dauerhaft risikoreich: zwei Anatomiepruefungen sind gescheitert."] : []),
+    ...(spent >= 200 ? ["In dieser Sitzung sind schon etwa " + spent + " Credits verbraucht."] : []),
     ...availability.warnings,
     ...builtWarnings,
   ])];
   const warnings = background ? backgroundWarnings : sceneWarnings;
-  // N2: im Hintergrundmodus sind Flüssigkeits-Pass und Fix-Pass gesperrt.
+  // N2: im Hintergrundmodus sind Fluessigkeits-Pass und Fix-Pass gesperrt.
   const canFluid = Boolean(result && availability.show.fluidPass) && !background;
 
   return (
@@ -1097,7 +1148,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 aria-label="Nur Hintergrund"
                 checked={background}
                 onCheckedChange={(on) => {
-                  // N7: im Hintergrundmodus steht Firered fest, es ändert nur die angewiesene Fläche.
+                  // N7: im Hintergrundmodus steht Firered fest, es aendert nur die angewiesene Flaeche.
                   if (on) setModel("firered-image-edit");
                   setState((current) => ({ ...current, mode: on ? "mode_background" : "mode_scene" }));
                 }}
@@ -1108,18 +1159,18 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="ghost" disabled={busy || !base[0]} onClick={checkBase}>Basisbild prüfen</Button>
-                <Button type="button" size="sm" variant="ghost" disabled={busy || !herRefs.length} onClick={checkCoverage}>Abdeckung schätzen</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy || !base[0]} onClick={checkBase}>Basisbild pruefen</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy || !herRefs.length} onClick={checkCoverage}>Abdeckung schaetzen</Button>
                 {baseInfo && (
                   <span className="text-[12px] text-muted-foreground">
                     {baseInfo.frontal ? "frontal" : "seitlich"}, {baseInfo.usable ? "scharf" : "unscharf"}
                   </span>
                 )}
                 {/* Q9: drei Ampeln aus der Abdeckung der Referenzen. */}
-                {[["face", "Gesicht"], ["torso", "Oberkörper"], ["lower", "Unterkörper"]].map(([key, label]) => (
+                {[["face", "Gesicht"], ["torso", "Oberkoerper"], ["lower", "Unterkoerper"]].map(([key, label]) => (
                   <span
                     key={key}
-                    className={`rounded-full px-2 py-0.5 text-[11px] ${plan.lights[key] ? "bg-green-600 text-white" : "bg-amber-500/20 text-amber-700"}`}
+                    className={"rounded-full px-2 py-0.5 text-[11px] " + (plan.lights[key] ? "bg-green-600 text-white" : "bg-amber-500/20 text-amber-700")}
                   >
                     {label}
                   </span>
@@ -1128,48 +1179,50 @@ export function SceneStudio({ mode = "mode_scene" }) {
             )}
 
             {/* N4/N6: im Hintergrundmodus reisen keine Referenzen mit, der Schutz deckt die Maske ab. */}
-            {!background && (<>
-              <IdentityNameField
-                herName={herName}
-                himName={himName}
-                onHerName={setHerName}
-                onHimName={setHimName}
-                herOptions={herNames}
-                himOptions={himNames}
-                onApply={applyIdentityName}
-                disabled={busy}
-              />
-              <ReferenceRows
-                her={herRefs}
-                him={himRef}
-                himFace={himFaceRef}
-                recent={recent}
-                showHim
-                disabled={busy}
-                minRefs={plan.need}
-                onPick={(row) => setPicking(row)}
-                onRecent={(row, asset) => swapRef(row, asset)}
-                onRemove={removeRef}
-              />
-              <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
+            {!background && (
+              <>
+                <IdentityNameField
+                  herName={herName}
+                  himName={himName}
+                  onHerName={setHerName}
+                  onHimName={setHimName}
+                  herOptions={herNames}
+                  himOptions={himNames}
+                  onApply={applyIdentityName}
+                  disabled={busy}
+                />
+                <ReferenceRows
+                  her={herRefs}
+                  him={himRef}
+                  himFace={himFaceRef}
+                  recent={recent}
+                  showHim
+                  disabled={busy}
+                  minRefs={plan.need}
+                  onPick={(row) => setPicking(row)}
+                  onRecent={(row, asset) => swapRef(row, asset)}
+                  onRemove={removeRef}
+                />
+                <IdentityFeatures asset={herRefs[0]} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
 
-              {/* R68: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist. */}
-              {availability.show.faceProtect && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                  <div>
-                    <p className="text-[13px]">Gesicht schützen</p>
-                    <p className="text-[12px] text-muted-foreground">Kopf bleibt unverändert, mindestens 2K</p>
+                {/* R68: Gesichtsschutz ist Standard, sobald ihr Gesicht im Bild ist. */}
+                {availability.show.faceProtect && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                    <div>
+                      <p className="text-[13px]">Gesicht schuetzen</p>
+                      <p className="text-[12px] text-muted-foreground">Kopf bleibt unveraendert, mindestens 2K</p>
+                    </div>
+                    <Switch
+                      aria-label="Gesicht schuetzen"
+                      checked={state.faceProtect !== false}
+                      onCheckedChange={(checked) => setState((current) => ({ ...current, faceProtect: checked }))}
+                    />
                   </div>
-                  <Switch
-                    aria-label="Gesicht schützen"
-                    checked={state.faceProtect !== false}
-                    onCheckedChange={(checked) => setState((current) => ({ ...current, faceProtect: checked }))}
-                  />
-                </div>
-              )}
-            </>)}
+                )}
+              </>
+            )}
 
-            {/* Block 4: erst der Akt, dann alles, was daran hängt. */}
+            {/* Block 4: erst der Akt, dann alles, was daran haengt. */}
             {!background && (
               <ScenePicker
                 scenes={scenes}
@@ -1182,11 +1235,11 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {!background && !scene && (
               <p className="text-[13px] text-muted-foreground">
-                Bitte zuerst eine Szene wählen. Danach erscheinen Quelle, Ausschnitt, Haltungen und der Rest.
+                Bitte zuerst eine Szene waehlen. Danach erscheinen Quelle, Ausschnitt, Haltungen und der Rest.
               </p>
             )}
 
-            {/* Block 1 bis 5: Quelle, Ausschnitt, du im Bild, Haltung, Füße. */}
+            {/* Block 1 bis 5: Quelle, Ausschnitt, du im Bild, Haltung, Fuesse. */}
             {!background && (
               <SceneSelection
                 state={state}
@@ -1199,11 +1252,32 @@ export function SceneStudio({ mode = "mode_scene" }) {
               />
             )}
 
+            {/* Format: folgt dem Winkel, ist aber ueberstimmbar. */}
+            {!background && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[13px] text-muted-foreground">Format</span>
+                {FORMATS.map(([wert, label]) => (
+                  <Button
+                    key={wert || "auto"}
+                    type="button"
+                    size="sm"
+                    variant={format === wert ? "secondary" : "outline"}
+                    onClick={() => {
+                      setFormat(wert);
+                      setAspect(wert || (CAMERAS.find((entry) => entry.id === state.cameraId)?.aspect ?? "9:16"));
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
+
             {!background && hasHimSet && Boolean(himRef) && (
               <IdentityFeatures asset={himRef} onChanged={() => queryClient.invalidateQueries({ queryKey: ["scene-recent"] })} />
             )}
 
-            {/* Aussehen, Spielzeug, Einführung, Menge, Umfeld und Licht. */}
+            {/* Aussehen, Spielzeug, Einfuehrung, Menge, Umfeld und Licht. */}
             <ActDetails
               state={state}
               onChange={(key, value) => setState((current) => ({ ...current, [key]: value }))}
@@ -1225,12 +1299,12 @@ export function SceneStudio({ mode = "mode_scene" }) {
             <PromptImages items={sceneImages} excluded={excluded} onToggle={toggleImage} hint={imageHint} />
 
             <div className="grid grid-cols-2 gap-2 md:gap-3">
-              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
-              <OptionSelect label="Auflösung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
+              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte waehlen" />
+              <OptionSelect label="Aufloesung" value={state.resolution} onChange={(resolution) => setState((current) => ({ ...current, resolution }))} options={RESOLUTION_TIERS} />
             </div>
             {background && (
               <p className="text-[12px] text-muted-foreground">
-                Firered ändert nur die angewiesene Fläche. Flux und Nano Banana können sie verändern.
+                Firered aendert nur die angewiesene Flaeche. Flux und Nano Banana koennen sie veraendern.
               </p>
             )}
 
@@ -1260,15 +1334,15 @@ export function SceneStudio({ mode = "mode_scene" }) {
 
             {(cost != null || credits != null || trimmed.length > 0 || dropped.length > 0) && (
               <p className="text-[13px] text-muted-foreground">
-                {credits != null && `Geschätzt: ≈ ${credits} Credits`}
-                {cost != null && ` (${cost.toFixed(2)} $)`}
-                {creditsAttempts != null && ` · Risikoszene, 3 Anläufe ≈ ${creditsAttempts} Credits`}
-                {trimmed.length > 0 && ` · Gestrichen: ${trimmed.join(", ")}`}
-                {dropped.length > 0 && ` · Verdrängte Bildrollen: ${dropped.join(", ")}`}
+                {credits != null && "Geschaetzt: etwa " + credits + " Credits"}
+                {cost != null && " (" + cost.toFixed(2) + " $)"}
+                {creditsAttempts != null && " - Risikoszene, 3 Anlaeufe etwa " + creditsAttempts + " Credits"}
+                {trimmed.length > 0 && " - Gestrichen: " + trimmed.join(", ")}
+                {dropped.length > 0 && " - Verdraengte Bildrollen: " + dropped.join(", ")}
               </p>
             )}
             <p className="text-[13px] text-muted-foreground">
-              Läufe in dieser Sitzung: {runs}{spent ? ` · ≈ ${spent} Credits` : ""}{balance?.available ? ` · Guthaben ${balance.credits}` : ""}
+              {"Laeufe in dieser Sitzung: " + runs + (spent ? " - etwa " + spent + " Credits" : "") + (balance?.available ? " - Guthaben " + balance.credits : "")}
             </p>
 
             {warnings.length > 0 && (
@@ -1282,7 +1356,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 <p className="font-medium">{errorText(error)}</p>
                 {error.status && !error.error ? <p className="mt-1 text-[13px] text-muted-foreground">Status {error.status}</p> : null}
                 {error.creditsRefunded === false && <p className="mt-1 text-[13px]">Hinweis: Dieser Lauf wurde trotz Fehler berechnet.</p>}
-                {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kürzen</Button>}
+                {error.autoTrim && <Button type="button" size="sm" variant="outline" className="mt-2 mr-2" disabled={busy} onClick={autoTrim}>Automatisch kuerzen</Button>}
                 {/* Bricht die Anfrage ab, hilft ein schnelleres Modell weiter. */}
                 {error.interrupted && !background && model !== "seedream-v5-5-edit" && (
                   <Button
@@ -1302,7 +1376,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
                 <div className="flex flex-wrap gap-1.5">
                   {presets.map((preset) => (
                     <button key={preset.id} type="button" onClick={() => loadPreset(preset)} className="rounded-full border px-3 py-1.5 text-[13px] hover:border-primary">
-                      {preset.name} · {preset.usage_count ?? 0}×
+                      {preset.name} - {preset.usage_count ?? 0}x
                     </button>
                   ))}
                 </div>
@@ -1316,7 +1390,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
             )}
             <Button type="button" className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]" disabled={busy || missing.length > 0 || promptEn.length > hardChars || plan.blocked || (balance?.available && credits != null && balance.credits < credits)} onClick={() => send()}>
               {busy ? <Loader2 className="animate-spin" /> : <Send />}
-              {busy ? "Läuft …" : missing.length ? "Bitte auswählen" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
+              {busy ? "Laeuft ..." : missing.length ? "Bitte auswaehlen" : confirming ? "Wirklich noch einen Lauf senden?" : promptEn.length > hardChars ? "Prompt zu lang" : "Senden"}
             </Button>
           </div>
         </section>
@@ -1329,7 +1403,7 @@ export function SceneStudio({ mode = "mode_scene" }) {
           )}
           {!background && repeatHint.length > 0 && (
             <p className="mt-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-[13px]">
-              {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt für diese Szene nicht.
+              {repeatHint.join(", ")} ist zweimal hintereinander gescheitert. Prompt oder Modell passt fuer diese Szene nicht.
             </p>
           )}
         </section>
