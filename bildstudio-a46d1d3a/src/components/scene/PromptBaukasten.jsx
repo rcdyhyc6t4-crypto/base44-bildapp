@@ -782,4 +782,20 @@ export default function PromptBaukasten({ onTake, onClose, onMissing, personIds 
               Zurücksetzen
             </button>
             {onClose && (
-              <button type="button" onClick={() => setOffen(false) || onClose()} className="ml-auto rounded-lg px-3
+              <button
+                type="button"
+                onClick={() => {
+                  setOffen(false);
+                  onClose();
+                }}
+                className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500"
+              >
+                schließen
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
