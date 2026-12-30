@@ -8,7 +8,7 @@ export const pruefePrompt = (prompt, neg, wahl) => {
   if (!prompt) hinweise.push("Prompt ist leer");
 
   if ((akt === "penis_v" || akt === "penis_a") && wahl?.tiefe > 0) {
-    if (!p.includes("steckt") && !p.includes("stecken")) hinweise.push("Kein Satz zur Tiefe im Prompt");
+    if (!/half|all the way|inside her|inside to the base/.test(p)) hinweise.push("Kein Satz zur Tiefe im Prompt");
     if (!n.includes("shaft lying flat on her belly")) hinweise.push("Negativ gegen Schaft auf dem Bauch fehlt");
   }
 
@@ -32,7 +32,7 @@ export const pruefePrompt = (prompt, neg, wahl) => {
 
   if (wahl?.haltung && wahl?.cam) {
     const nah = wahl.cam === "ich_nah";
-    if (!nah && !p.includes("gesicht:")) hinweise.push("Gesichtslage nicht genannt");
+    if (!nah && !p.includes("face:")) hinweise.push("Gesichtslage nicht genannt");
   }
 
   if (prompt.length > 900) hinweise.push("Prompt nahe der Grenze");

@@ -4,15 +4,17 @@ import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
   AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT, TOYS,
-  TIEFE_TEXT, CAMS, akteFuer, buildNeg, buildPrompt, fehltListe,
-  haltungSatz, haltungenFuer, kamerasFuer, kamerasSortiert, leereWahl,
-  nachziehen, quellenFuer, refIds, vorschauText, toysFuer,
+  TIEFE_TEXT, akteFuerOrt, buildNeg, buildPrompt, fehltListe, haltungSatz,
+  haltungenFuer, haltungenFuerAkt, istEdge, kamerasFuer, kamerasSortiert,
+  leereWahl, nachziehen, orteFuer, quellenFuer, refIds, tiefenFuer,
+  toysFuer, vorschauText, werkzeugFuer,
 } from "../../lib/promptNeu.js";
 
 const KEY_FELD = "venice_key";
 
 const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
 const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
+const DUENN = { opacity: 0.5 };
 
 const KURZ_AKT = {
   blasen: "Blasen", lecken: "Lecken", neunundsechzig: "69",
@@ -42,7 +44,7 @@ const KURZ_CAM = {
 const kurz = (map, id, ersatz = "") => (id ? map[id] || ersatz : "");
 const refsOf = (p) => (p?.ref_ids ?? []).filter(Boolean);
 
-function Chips({ optionen, wert, bei }) {
+function Chips({ optionen, wert, bei, duenn = () => false }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
       {optionen.map((o) => {
@@ -60,6 +62,7 @@ function Chips({ optionen, wert, bei }) {
               border: `1px solid ${aktiv ? "#c2410c" : "#dcdce1"}`,
               background: aktiv ? "#c2410c" : "#fff",
               color: aktiv ? "#fff" : "#3a3a3f",
+              ...(duenn(o.wert) && !aktiv ? DUENN : null),
             }}
           >
             {o.text}
@@ -185,15 +188,20 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     return () => { aktiv = false; };
   }, [wahl]);
 
+  // Reihenfolge: Person, Handlung, Ort, Stellung, Eindringen, Rest.
+  // Handlung zuerst, deshalb setzt sie Ort und Stellung zurueck und gibt das Loch vor.
   const setze = (feld, wert) =>
     setWahl((alt) => {
       const roh = { ...alt, [feld]: wert };
-      if (feld === "ort") {
+      if (feld === "akt") {
+        const a = AKTE.find((x) => x.id === wert);
+        roh.ort = null;
         roh.haltung = null;
-        roh.akt = null;
+        roh.toy = null;
+        roh.tiefe = 1;
+        roh.loch = a?.loch || "v";
       }
-      if (feld === "haltung") roh.akt = null;
-      if (feld === "akt") roh.toy = null;
+      if (feld === "ort") roh.haltung = null;
       return nachziehen(roh);
     });
 
@@ -209,22 +217,20 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
   const akt = AKTE.find((a) => a.id === wahl.akt) || null;
   const haltung = HALTUNGEN.find((h) => h.id === wahl.haltung) || null;
+  const werkzeug = werkzeugFuer(wahl.akt);
 
-  const ortListe = useMemo(() => {
-    const a = AKTE.find((x) => x.id === wahl.akt);
-    return a?.k ? ORTE.filter((o) => o.k.some((k) => a.k.includes(k))) : ORTE;
-  }, [wahl.akt]);
+  const aktListe = useMemo(
+    () => (wahl.ort ? akteFuerOrt(wahl.ort) : AKTE),
+    [wahl.ort]
+  );
+
+  const ortListe = useMemo(() => (wahl.akt ? orteFuer(wahl.akt) : ORTE), [wahl.akt]);
 
   const haltungListe = useMemo(() => {
     if (wahl.ort) return haltungenFuer(wahl.ort, wahl.akt, wahl.quelle);
-    const a = AKTE.find((x) => x.id === wahl.akt);
-    return a?.k ? HALTUNGEN.filter((h) => a.k.includes(h.k)) : HALTUNGEN;
+    if (wahl.akt) return haltungenFuerAkt(wahl.akt);
+    return HALTUNGEN;
   }, [wahl.ort, wahl.akt, wahl.quelle]);
-
-  const aktListe = useMemo(
-    () => (wahl.haltung ? akteFuer(wahl.ort, wahl.haltung, wahl.quelle) : AKTE),
-    [wahl.ort, wahl.haltung, wahl.quelle]
-  );
 
   const quelleListe = useMemo(() => quellenFuer(wahl), [wahl.akt, wahl.quelle]);
 
@@ -233,13 +239,7 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     [wahl.akt, wahl.ort, wahl.haltung, wahl.quelle]
   );
 
-  const tiefen = useMemo(
-    () => (akt?.tiefe && wahl.akt !== "anreiben"
-      ? Object.keys(TIEFE_TEXT).map((id) => ({ wert: Number(id), text: TIEFE_TEXT[id] }))
-      : []),
-    [akt, wahl.akt]
-  );
-
+  const tiefen = useMemo(() => tiefenFuer(wahl.akt), [wahl.akt]);
   const toys = useMemo(() => (akt?.loch ? toysFuer(akt.loch) : []), [akt]);
   const finger = useMemo(
     () => (akt?.hand ? FINGER.filter((f) => f.wer === akt.hand && f.loch === akt.loch) : []),
@@ -254,18 +254,19 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
   const stand = useMemo(() => {
     const teile = [];
-    if (refIds(wahl).length) teile.push(`${refIds(wahl).length} Ref`);
+    if (wahl.sieSet?.name) teile.push(wahl.sieSet.name);
+    if (wahl.meine.length) teile.push("du");
+    if (wahl.akt) teile.push(kurz(KURZ_AKT, wahl.akt));
     if (wahl.ort) teile.push(ORTE.find((o) => o.id === wahl.ort)?.label);
     if (wahl.haltung) teile.push(kurz(KURZ_HALTUNG, wahl.haltung));
-    if (wahl.akt) teile.push(kurz(KURZ_AKT, wahl.akt));
     if (wahl.toy) teile.push(TOYS.find((t) => t.id === wahl.toy)?.label);
-    if (akt?.tiefe && wahl.tiefe !== 1) teile.push(TIEFE_TEXT[wahl.tiefe]);
+    if (tiefen.length) teile.push(TIEFE_TEXT[wahl.tiefe]);
     if (wahl.ausdruck) teile.push(AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label);
     if (wahl.squirt) teile.push(SQUIRT.find((s) => s.id === wahl.squirt)?.label);
     if (wahl.sperma) teile.push(SPERMA.find((s) => s.id === wahl.sperma)?.label);
     if (wahl.cam) teile.push(kurz(KURZ_CAM, wahl.cam));
     return teile.filter(Boolean);
-  }, [wahl, akt]);
+  }, [wahl, tiefen]);
 
   const reihe = (titel, personenListe, istEr) => (
     <div style={{ marginBottom: 8 }}>
@@ -323,6 +324,8 @@ export default function PromptBaukasten({ personen = [], onSend }) {
       </div>
     </div>
   );
+
+  const zeigtEindringen = Boolean(wahl.akt) && (tiefen.length > 0 || toys.length > 0 || finger.length > 0 || werkzeug === "anreiben" || werkzeug === "mund" || werkzeug === "reiben");
 
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
@@ -403,6 +406,15 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           </div>
 
           <div style={KARTE}>
+            <Kopf titel="Handlung" wert={kurz(KURZ_AKT, wahl.akt)} />
+            {aktListe.length ? (
+              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: kurz(KURZ_AKT, a.id, a.label) }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
+            ) : (
+              <div style={{ fontSize: 12, color: "#8a8a90" }}>Für diesen Ort gibt es keine Handlung.</div>
+            )}
+          </div>
+
+          <div style={KARTE}>
             <Kopf titel="Ort" wert={ORTE.find((o) => o.id === wahl.ort)?.label} />
             <Chips wert={wahl.ort} optionen={ortListe.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
           </div>
@@ -412,38 +424,43 @@ export default function PromptBaukasten({ personen = [], onSend }) {
             {haltungListe.length ? (
               <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: kurz(KURZ_HALTUNG, h.id, h.label) }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
             ) : (
-              <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst einen Ort wählen.</div>
+              <div style={{ fontSize: 12, color: "#8a8a90" }}>Für diese Handlung gibt es keine Stellung.</div>
             )}
             {haltung && <div style={{ fontSize: 11.5, color: "#8a8a90", marginTop: 6 }}>{haltungSatz(haltung.id)}</div>}
           </div>
 
-          <div style={KARTE}>
-            <Kopf titel="Handlung" wert={kurz(KURZ_AKT, wahl.akt)} />
-            {aktListe.length ? (
-              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: kurz(KURZ_AKT, a.id, a.label) }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
-            ) : (
-              <div style={{ fontSize: 12, color: "#8a8a90" }}>Für diese Stellung gibt es keine Handlung.</div>
-            )}
-          </div>
-
-          {toys.length > 0 && (
+          {zeigtEindringen && (
             <div style={KARTE}>
-              <Kopf titel="Toy" wert={TOYS.find((t) => t.id === wahl.toy)?.label} />
-              <Chips wert={wahl.toy} optionen={toys.map((t) => ({ wert: t.id, text: t.label }))} bei={(v) => setze("toy", wahl.toy === v ? null : v)} />
-            </div>
-          )}
+              <Kopf
+                titel={werkzeug === "toy" ? "Toy und Tiefe" : werkzeug === "penis" ? "Tiefe, mit Penis" : werkzeug === "finger" ? "Finger" : "Eindringen"}
+                wert={
+                  werkzeug === "toy"
+                    ? [TOYS.find((t) => t.id === wahl.toy)?.label, TIEFE_TEXT[wahl.tiefe]].filter(Boolean).join(" · ")
+                    : werkzeug === "penis"
+                      ? TIEFE_TEXT[wahl.tiefe]
+                      : werkzeug === "finger"
+                        ? `${wahl.anzahl} Finger, ${wahl.hand === "l" ? "links" : "rechts"}`
+                        : null
+                }
+              />
 
-          {finger.length > 0 && (
-            <div style={KARTE}>
-              <Kopf titel="Finger" wert={String(wahl.anzahl)} />
-              <Chips wert={wahl.anzahl} optionen={finger.map((f) => ({ wert: f.max, text: f.label }))} bei={(v) => setze("anzahl", v)} />
-            </div>
-          )}
+              {toys.length > 0 && (
+                <div style={{ marginBottom: tiefen.length ? 8 : 0 }}>
+                  <div style={{ fontSize: 11, color: "#8a8a90", marginBottom: 4 }}>Toy</div>
+                  <Chips wert={wahl.toy} optionen={toys.map((t) => ({ wert: t.id, text: t.label }))} bei={(v) => setze("toy", wahl.toy === v ? null : v)} />
+                </div>
+              )}
 
-          {tiefen.length > 0 && (
-            <div style={KARTE}>
-              <Kopf titel="Tiefe" wert={TIEFE_TEXT[wahl.tiefe]} />
-              <Chips wert={wahl.tiefe} optionen={tiefen} bei={(v) => setze("tiefe", v)} />
+              {finger.length > 0 && (
+                <Chips wert={wahl.anzahl} optionen={finger.map((f) => ({ wert: f.max, text: f.label }))} bei={(v) => setze("anzahl", v)} />
+              )}
+
+              {tiefen.length > 0 && (
+                <Chips wert={wahl.tiefe} optionen={tiefen} bei={(v) => setze("tiefe", v)} />
+              )}
+
+              {werkzeug === "reiben" && <div style={{ fontSize: 11.5, color: "#8a8a90" }}>nur anreiben, nichts innen</div>}
+              {werkzeug === "mund" && <div style={{ fontSize: 11.5, color: "#8a8a90" }}>im Mund, halb, Lippen hinter der Eichel</div>}
             </div>
           )}
 
@@ -470,7 +487,17 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           <div style={KARTE}>
             <Kopf titel="Kamera" wert={kurz(KURZ_CAM, wahl.cam)} />
             {camListe.length ? (
-              <Chips wert={wahl.cam} optionen={camListe.map((c) => ({ wert: c.id, text: kurz(KURZ_CAM, c.id, c.label) }))} bei={(v) => setWahl((a) => ({ ...a, cam: v }))} />
+              <>
+                <Chips
+                  wert={wahl.cam}
+                  optionen={camListe.map((c) => ({ wert: c.id, text: kurz(KURZ_CAM, c.id, c.label) }))}
+                  bei={(v) => setWahl((a) => ({ ...a, cam: v }))}
+                  duenn={(v) => Boolean(wahl.akt) && istEdge(wahl.akt, v)}
+                />
+                {wahl.akt && camListe.some((c) => istEdge(wahl.akt, c.id)) && (
+                  <div style={{ fontSize: 11, color: "#8a8a90", marginTop: 6 }}>Blass: Kontakt liegt knapp im Bild.</div>
+                )}
+              </>
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst Handlung und Stellung wählen.</div>
             )}
