@@ -1,476 +1,450 @@
-
 // src/components/scene/PromptStudio.jsx
-import { useEffect, useMemo, useState } from "react";
-import PromptBaukasten from "./PromptBaukasten.jsx";
-import ResultPersons from "./ResultPersons.jsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookmarkPlus, Loader2, Pencil, Send } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { signedUrl } from "@/lib/signedUrl";
-import { downloadImage } from "@/lib/editorUtils";
-import {
-  CAMS, AKTE, ORTE, HALTUNGEN,
-  formatFuer, FORMAT, gesichtLage,
-  GRENZE, NEG_MAX, refIds,
-} from "../../lib/promptNeu.js";
-import {
-  buildPrompt, buildNeg, vorschauText, fehltListe, pruefe,
-} from "../../lib/promptNeu.js";
-import { pruefePrompt } from "./PromptPruefer.js";
+import NegativeField from "@/components/prompt/NegativeField";
+import SaveSnippetDialog from "@/components/prompts/SaveSnippetDialog";
+import PromptBaukasten from "@/components/scene/PromptBaukasten";
+import PromptImages from "@/components/scene/PromptImages";
+import PromptResult from "@/components/scene/PromptResult";
+import OptionSelect from "@/components/studio/OptionSelect";
+import SignedImage from "@/components/studio/SignedImage";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { assetForEditor, uploadAsset } from "@/lib/assets";
+import { imageSize } from "@/lib/editorUtils";
+import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
+import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
-const BASIS = {
-  "9:16": { width: 768, height: 1344 },
-  "4:3": { width: 1024, height: 768 },
-  "16:9": { width: 1344, height: 768 },
-};
+const SEITEN = { "9:16": "9 / 16", "3:4": "3 / 4", "4:3": "4 / 3", "1:1": "1 / 1", "16:9": "16 / 9", auto: "9 / 16" };
 
-const FALLBACK_MODELLE = ["seedream-v5-5", "seedream-v5", "seedream-v4", "flux-3-image", "flux-2-pro"];
+export default function PromptStudio() {
+  const [prompt, setPrompt] = useState("");
+  const [negative, setNegative] = useState("");
+  const [aspect, setAspect] = useState("auto");
+  const [personIds, setPersonIds] = useState([]);
+  const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
+  const [resolution, setResolution] = useState("1K");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [cost, setCost] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [personAssets, setPersonAssets] = useState([]);
+  const [excluded, setExcluded] = useState([]);
+  const [bilder, setBilder] = useState({});
+  const [builder, setBuilder] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [bauFehlt, setBauFehlt] = useState([]);
+  const [gebaut, setGebaut] = useState(false);
+  const [autoEr, setAutoEr] = useState(null);
+  const queryClient = useQueryClient();
+  const autoGesetzt = useRef(false);
 
-const STUFEN = [
-  { id: "1", label: "1×" },
-  { id: "1.5", label: "1,5×" },
-];
+  const { data: setData } = useQuery({
+    queryKey: ["identity-sets"],
+    queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
+  });
+  const sets = useMemo(() => setData?.items ?? [], [setData]);
+  const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
+  const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-const runde = (n) => Math.max(64, Math.round(n / 64) * 64);
+  const refsOf = (set) => {
+    const refs = (set?.ref_ids ?? []).filter(Boolean);
+    return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
+  };
+  const refCount = (set) => (set?.ref_ids ?? []).filter(Boolean).length;
 
-const masse = (format, stufe) => {
-  const b = BASIS[format] || BASIS["9:16"];
-  const f = Number(stufe) || 1;
-  return { width: runde(b.width * f), height: runde(b.height * f) };
-};
+  const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
+  const hatIhn = personIds.some((id) => sets.find((set) => set.id === id)?.kind === "him");
+  const missing = hatSie ? [] : ["sie"];
 
-const REIHE = ["seedream-v5-5", "seedream-v5", "seedream-5-5", "seedream-5", "seedream-v4", "seedream-v3"];
-
-const vorwahl = (liste) => {
-  for (const wunsch of REIHE) {
-    const treffer = liste.find((m) => m.toLowerCase() === wunsch);
-    if (treffer) return treffer;
-  }
-  const irgendein = liste.find((m) => m.toLowerCase().includes("seedream"));
-  return irgendein || liste[0] || "";
-};
-
-const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 12, background: "#fafafa", marginBottom: 14 };
-const FELD = { width: "100%", boxSizing: "border-box", background: "#fff", color: "#1d1d1f", border: "1px solid #e2e2e6", borderRadius: 8, padding: "7px 8px", fontSize: 12 };
-
-// Faehigkeiten eines Modells: Flag und Hoechstzahl stehen an zwei Stellen.
-const refFaehig = (eintrag) => {
-  if (!eintrag || typeof eintrag === "string") return { kann: false, max: 0 };
-  const spec = eintrag.model_spec || {};
-  const grenzen = spec.constraints || {};
-  const max = Number(grenzen.maxStyleReferences) || 0;
-  return { kann: spec.supportsStyleReferences === true || max > 0, max };
-};
-
-export default function PromptStudio({ personen = [], saetze = [] }) {
-  const [wahl, setWahl] = useState(null);
-  const [manuell, setManuell] = useState(false);
-  const [eigenerText, setEigenerText] = useState("");
-  const [eigenesNeg, setEigenesNeg] = useState("");
-  const [laeuft, setLaeuft] = useState(false);
-  const [fehler, setFehler] = useState(null);
-  const [bilder, setBilder] = useState([]);
-  const [aktiv, setAktiv] = useState(0);
-  const [modell, setModell] = useState("seedream-v5-5");
-  const [stufe, setStufe] = useState("1");
-  const [schritte, setSchritte] = useState(28);
-  const [cfg, setCfg] = useState(3.5);
-  const [modelle, setModelle] = useState([]);
-  const [kann, setKann] = useState({});
-  const [refsZwang, setRefsZwang] = useState(false);
-  const [modellHinweis, setModellHinweis] = useState("");
-
-  const generiert = useMemo(() => (wahl ? buildPrompt(wahl) : ""), [wahl]);
-  const generiertNeg = useMemo(() => (wahl ? buildNeg(wahl) : ""), [wahl]);
-
-  const prompt = manuell ? eigenerText : generiert;
-  const neg = manuell ? eigenesNeg : generiertNeg;
-
-  const fehlt = wahl ? fehltListe(wahl) : ["Handlung", "Ort", "Stellung"];
-  const ok = wahl ? pruefe(wahl).ok : false;
-  const format = wahl ? formatFuer(wahl.cam) : "9:16";
-  const groesse = masse(format, stufe);
+  // Der Mann ist automatisch gesetzt: erstes Maenner-Set, sobald eines da ist.
+  useEffect(() => {
+    if (autoGesetzt.current || !maenner.length) return;
+    autoGesetzt.current = true;
+    const erster = maenner[0];
+    setAutoEr(erster.id);
+    setPersonIds((current) => (current.some((id) => maenner.some((m) => m.id === id)) ? current : [...current, erster.id]));
+  }, [maenner]);
 
   useEffect(() => {
-    if (!manuell) {
-      setEigenerText(generiert);
-      setEigenesNeg(generiertNeg);
+    let active = true;
+    const paare = sets
+      .map((set) => ({ setId: set.id, assetId: refsOf(set)[0] }))
+      .filter((entry) => entry.assetId);
+    if (!paare.length) {
+      setBilder({});
+      return () => { active = false; };
     }
-  }, [generiert, generiertNeg, manuell]);
-
-  useEffect(() => {
-    let lebt = true;
-    const schluessel = (localStorage.getItem("venice_key") || "").trim();
-    if (!schluessel) {
-      setModelle([]);
-      setKann({});
-      setModellHinweis("kein Schlüssel, Ersatzliste");
-      return () => { lebt = false; };
-    }
-    fetch("https://api.venice.ai/api/v1/models?type=image", {
-      headers: { Authorization: `Bearer ${schluessel}` },
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!lebt) return;
-        if (!d) {
-          setModellHinweis("Modellliste nicht abrufbar, Ersatzliste");
-          return;
-        }
-        const roh = Array.isArray(d) ? d : d.data || d.models || [];
-        const ids = [];
-        const faehig = {};
-        roh.forEach((m) => {
-          const id = typeof m === "string" ? m : m?.id;
-          if (!id) return;
-          ids.push(id);
-          faehig[id] = refFaehig(m);
-        });
-        setModelle(ids);
-        setKann(faehig);
-        if (ids.length) {
-          setModell(vorwahl(ids));
-          setModellHinweis(ids.some((m) => m.toLowerCase().includes("seedream")) ? "" : "kein Seedream im Konto freigeschaltet");
-        }
-      })
-      .catch(() => {
-        if (lebt) setModellHinweis("Modellliste nicht abrufbar, Ersatzliste");
+    Promise.all(paare.map(({ setId, assetId }) => base44.entities.ImageAsset.get(assetId)
+      .then((asset) => [setId, asset.thumbnail_url || asset.file_url])
+      .catch(() => null)))
+      .then((list) => {
+        if (!active) return;
+        const map = {};
+        list.filter(Boolean).forEach(([setId, url]) => { if (url) map[setId] = url; });
+        setBilder(map);
       });
-    return () => { lebt = false; };
-  }, []);
+    return () => { active = false; };
+  }, [sets]);
 
-  const pruefung = useMemo(() => {
-    const h = [];
-    if (prompt.length > GRENZE) h.push("Prompt über der Grenze");
-    if (neg.length > NEG_MAX) h.push("Negativ über der Grenze");
-    if (wahl) h.push(...pruefePrompt(prompt, neg, wahl));
-    return [...new Set(h)];
-  }, [prompt, neg, wahl]);
-
-  const referenzUrls = async (aktuelleWahl, max) => {
-    const ids = refIds(aktuelleWahl).slice(0, max || 3);
-    if (!ids.length) return [];
-    const dateien = await Promise.all(
-      ids.map((id) => Promise.resolve(base44.entities.ImageAsset.get(id)).then((a) => a?.file_url).catch(() => null))
-    );
-    const urls = await Promise.all(
-      dateien.filter(Boolean).map((uri) => signedUrl(uri).catch(() => null))
-    );
-    return urls.filter(Boolean);
+  const waehle = (istEr, id) => {
+    setPersonIds((current) => {
+      const gleiche = sets.filter((set) => (set.kind === "him") === istEr).map((set) => set.id);
+      const ohne = current.filter((entry) => !gleiche.includes(entry));
+      if (current.includes(id)) {
+        if (istEr) setAutoEr(null);
+        return ohne;
+      }
+      if (istEr) setAutoEr(null);
+      return [...ohne, id];
+    });
   };
 
-  const senden = async () => {
-    if (!ok || !prompt || laeuft) return;
-    setLaeuft(true);
-    setFehler(null);
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
+    if (builtPrompt !== undefined) {
+      setPrompt(builtPrompt);
+      setResult(null);
+      setError(null);
+      setSaved(false);
+    }
+    if (builtNegative !== undefined) setNegative(builtNegative);
+    if (builtAspect) setAspect(builtAspect);
+    setGebaut(true);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const wanted = personIds.flatMap((id) => {
+      const set = sets.find((row) => row.id === id);
+      return refsOf(set).map((assetId) => ({ assetId, setId: id }));
+    });
+    if (!wanted.length) {
+      setPersonAssets([]);
+      setExcluded([]);
+      return () => { active = false; };
+    }
+    Promise.all(wanted.map(({ assetId, setId }) => base44.entities.ImageAsset.get(assetId)
+      .then((asset) => ({ ...asset, setId }))
+      .catch(() => null)))
+      .then((list) => {
+        if (!active) return;
+        const gesehen = new Set();
+        setPersonAssets(list.filter(Boolean).filter((a) => (gesehen.has(a.id) ? false : gesehen.add(a.id))));
+      });
+    return () => { active = false; };
+  }, [personIds, sets]);
+
+  const sieRefs = useMemo(
+    () => personIds.flatMap((id) => {
+      const set = sets.find((row) => row.id === id);
+      return set && (set.kind ?? "her") !== "him" ? refsOf(set) : [];
+    }),
+    [personIds, sets]
+  );
+  const meineRefs = useMemo(
+    () => personIds.flatMap((id) => {
+      const set = sets.find((row) => row.id === id);
+      return set && set.kind === "him" ? refsOf(set) : [];
+    }),
+    [personIds, sets]
+  );
+
+  const ohneMarke = personIds.filter((id) => {
+    const set = sets.find((row) => row.id === id);
+    return set && !refCount(set);
+  });
+
+  const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
+  const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
+  const requiredPerson = personIds.map(firstOfPerson).filter(Boolean);
+  const baseAsset = requiredPerson[0] ?? null;
+
+  const imageItems = personAssets.map((asset) => ({
+    key: asset.id,
+    label: asset.id === baseAsset?.id ? `${nameOfSet(asset.setId)} · Basis` : nameOfSet(asset.setId),
+    required: requiredPerson.some((entry) => entry.id === asset.id),
+    image: { file_uri: asset.thumbnail_url || asset.file_url },
+  }));
+  const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
+  const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
+
+  const plannedImages = usableCount ? 1 + Math.min(3, usableCount - 1) : 0;
+
+  useEffect(() => {
+    if (!plannedImages) {
+      setCost(null);
+      return undefined;
+    }
+    let active = true;
+    estimateRun({ data: { model, resolution, images: plannedImages } })
+      .then((res) => { if (active) setCost(res?.error ? null : { ...res, images: plannedImages }); })
+      .catch(() => { if (active) setCost(null); });
+    return () => { active = false; };
+  }, [model, resolution, plannedImages]);
+
+  const bauBlockt = gebaut && bauFehlt.length > 0;
+
+  const run = async () => {
+    if (!prompt.trim() || !personIds.length || missing.length || bauBlockt) return;
+    setBusy(true);
+    setError(null);
     try {
-      const schluessel = (localStorage.getItem("venice_key") || "").trim().replace(/^["']|["']$/g, "");
-      if (!schluessel) {
-        throw new Error("Kein Venice-Schlüssel hinterlegt. Oben auf „Schlüssel fehlt“ klicken und eintragen.");
-      }
-      const faehig = kann[modell] || { kann: false, max: 0 };
-      const mitRefs = faehig.kann || refsZwang;
-      const koerper = {
-        model: modell,
-        prompt,
-        negative_prompt: neg,
-        width: groesse.width,
-        height: groesse.height,
-        steps: Number(schritte) || 28,
-        cfg_scale: Number(cfg) || 3.5,
-        format: "png",
-        hide_watermark: true,
-        safe_mode: false,
-      };
-      if (mitRefs && refIds(wahl).length) {
-        const urls = await referenzUrls(wahl, faehig.max);
-        if (urls.length) {
-          koerper.style_references = urls.map((image) => ({ image, strength: 0.5 }));
-        } else {
-          setFehler("Referenzbilder liessen sich nicht signieren.");
-        }
+      const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
+      if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
+      const basisAsset = usable.find((asset) => asset.id === baseAsset?.id)
+        ?? usable.find((asset) => (asset.coverage ?? []).includes("full"))
+        ?? usable[0];
+      const base = await assetForEditor(basisAsset);
+      const references = [];
+      for (const asset of usable.filter((entry) => entry.id !== basisAsset.id).slice(0, 3)) {
+        references.push((await assetForEditor(asset)).dataUrl);
       }
 
-      const antwort = await fetch("https://api.venice.ai/api/v1/image/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${schluessel}` },
-        body: JSON.stringify(koerper),
+      const finalPrompt = prompt.trim();
+      const response = await editImage({
+        data: { model, prompt: finalPrompt, negative, base: base.dataUrl, references, aspect, resolution },
       });
-      if (!antwort.ok) {
-        const roh = await antwort.text().catch(() => "");
-        const hinweis =
-          antwort.status === 401 ? "Schlüssel fehlt oder wird abgelehnt"
-            : antwort.status === 402 ? "Guthaben aufgebraucht"
-              : antwort.status === 429 ? "zu viele Anfragen"
-                : antwort.status === 404 ? "Modell unbekannt"
-                  : antwort.status === 400 ? "Anfrage abgelehnt"
-                    : "";
-        throw new Error(
-          `Status ${antwort.status}${hinweis ? ` – ${hinweis}` : ""} · ${modell} ${groesse.width}×${groesse.height}${roh ? ` · ${roh.slice(0, 220)}` : ""}`
-        );
+      if (response?.error) throw new Error(response.error);
+      const { width, height } = await imageSize(response.image);
+      const asset = await uploadAsset({
+        dataUrl: response.image, width, height, kind: "result",
+        extra: { prompt: finalPrompt, model, resolution, name: "" },
+      });
+      setResult({ image: response.image, assetId: asset.id, credits: cost?.credits });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      setChecking(true);
+      checkPromptResult({ data: { resultAssetId: asset.id, identityAssetId: basisAsset.id } })
+        .then((check) => { if (check && !check.error) setResult((current) => (current ? { ...current, ...check } : current)); })
+        .catch(() => {})
+        .finally(() => setChecking(false));
+      if (!saved) {
+        await base44.entities.PromptSnippet.create({
+          title: (finalPrompt.split("\n")[0] || "Prompt").slice(0, 60),
+          text: finalPrompt,
+          negative,
+          target_model: model,
+          tags: [],
+          is_favorite: false,
+          usage_count: 0,
+        }).then(() => { setSaved(true); queryClient.invalidateQueries({ queryKey: ["snippets"] }); }).catch(() => {});
       }
-      const daten = await antwort.json();
-      const neu = (daten.images || []).map((b) => ({
-        src: `data:image/png;base64,${b}`,
-        prompt,
-        modell,
-        format,
-        groesse: `${groesse.width}×${groesse.height}`,
-        refs: mitRefs ? refIds(wahl).length : 0,
-        wahl,
-      }));
-      if (!neu.length) throw new Error("Antwort ohne Bild");
-      setBilder((alt) => [...neu, ...alt]);
-      setAktiv(0);
-    } catch (e) {
-      setFehler(String(e.message || e));
+    } catch (thrown) {
+      setError(String(thrown?.message ?? thrown));
     } finally {
-      setLaeuft(false);
+      setBusy(false);
     }
   };
 
-  const camLabel = wahl ? CAMS.find((c) => c.id === wahl.cam)?.label : null;
-  const aktLabel = wahl?.akt ? AKTE.find((a) => a.id === wahl.akt)?.label : null;
-  const ortLabel = wahl?.ort ? ORTE.find((o) => o.id === wahl.ort)?.label : null;
-  const haltLabel = wahl?.haltung ? HALTUNGEN.find((h) => h.id === wahl.haltung)?.label : null;
-  const modellListe = modelle.length ? modelle : FALLBACK_MODELLE;
-  const bild = bilder[aktiv] || null;
-  const faehig = kann[modell] || { kann: false, max: 0 };
-  const mitRefs = faehig.kann || refsZwang;
-  const refAnzahl = wahl ? refIds(wahl).length : 0;
+  const vorschauBild = personAssets.find((asset) => !excluded.includes(asset.id));
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(300px, 1fr) minmax(320px, 1fr)",
-        gap: 16,
-        padding: 14,
-        background: "#f5f5f7",
-        color: "#1d1d1f",
-        height: "100%",
-        minHeight: 0,
-        overflow: "hidden",
-      }}
-    >
-      <div style={{ border: "1px solid #e2e2e6", borderRadius: 12, background: "#fff", minHeight: 0, overflowY: "auto" }}>
-        <PromptBaukasten
-          personen={personen}
-          saetze={saetze}
-          onSend={(d) => {
-            setWahl(d.wahl);
-            setEigenerText(d.prompt);
-            setEigenesNeg(d.neg);
-          }}
-        />
-      </div>
-
-      <div style={{ minHeight: 0, overflowY: "auto", paddingRight: 2 }}>
-        <div style={KARTE}>
-          <div style={{ fontSize: 12, color: "#6b6b70", marginBottom: 8 }}>Vorschau</div>
-          {wahl ? (
-            <pre style={{ margin: 0, fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap", fontFamily: "inherit", color: "#1d1d1f" }}>
-              {vorschauText(wahl)}
-            </pre>
-          ) : (
-            <div style={{ fontSize: 12, color: "#8a8a90" }}>Noch nichts gewählt.</div>
-          )}
-          <div style={{ marginTop: 8, fontSize: 12, color: "#8a8a90" }}>
-            {FORMAT[format]} · {gesichtLage(wahl || {})}
-          </div>
-        </div>
-
-        {wahl ? (
-          <div style={{ marginBottom: 14 }}>
-            <ResultPersons wahl={wahl} />
-          </div>
-        ) : null}
-
-        <div style={KARTE}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12, color: "#6b6b70" }}>Prompt {prompt.length}/{GRENZE}</span>
-            <button type="button" onClick={() => setManuell((m) => !m)} style={{ background: "none", border: "none", color: "#6b6b70", fontSize: 12, cursor: "pointer" }}>
-              {manuell ? "zurücksetzen" : "bearbeiten"}
-            </button>
-          </div>
-          <textarea
-            value={prompt}
-            onChange={(e) => setEigenerText(e.target.value)}
-            readOnly={!manuell}
-            rows={7}
-            style={{ ...FELD, lineHeight: 1.5, resize: "vertical" }}
-          />
-          <div style={{ fontSize: 12, color: "#6b6b70", margin: "10px 0 6px" }}>Negativ {neg.length}/{NEG_MAX}</div>
-          <textarea
-            value={neg}
-            onChange={(e) => setEigenesNeg(e.target.value)}
-            readOnly={!manuell}
-            rows={4}
-            style={{ ...FELD, lineHeight: 1.5, resize: "vertical" }}
-          />
-          {pruefung.length ? (
-            <div style={{ marginTop: 8, fontSize: 12, color: "#a56a20" }}>
-              {pruefung.map((p) => (
-                <div key={p}>– {p}</div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        <div style={KARTE}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, marginBottom: 10 }}>
-            <label style={{ display: "block" }}>
-              <span style={{ display: "block", fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Modell</span>
-              <select value={modell} onChange={(e) => setModell(e.target.value)} style={FELD}>
-                {!modellListe.includes(modell) && <option value={modell}>{modell}</option>}
-                {modellListe.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            </label>
-            <label style={{ display: "block" }}>
-              <span style={{ display: "block", fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Auflösung</span>
-              <select value={stufe} onChange={(e) => setStufe(e.target.value)} style={FELD}>
-                {STUFEN.map((s) => (
-                  <option key={s.id} value={s.id}>{s.label}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
-            <label style={{ display: "block" }}>
-              <span style={{ display: "block", fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Schritte</span>
-              <input type="number" min="8" max="60" value={schritte} onChange={(e) => setSchritte(e.target.value)} style={FELD} />
-            </label>
-            <label style={{ display: "block" }}>
-              <span style={{ display: "block", fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>CFG</span>
-              <input type="number" step="0.5" min="1" max="12" value={cfg} onChange={(e) => setCfg(e.target.value)} style={FELD} />
-            </label>
-          </div>
-
-          <div style={{ fontSize: 11.5, color: "#8a8a90", marginBottom: 4 }}>
-            {modell} · {groesse.width}×{groesse.height} px · {FORMAT[format]}
-          </div>
-
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, marginBottom: 4 }}>
-            <input type="checkbox" checked={mitRefs} onChange={(e) => setRefsZwang(e.target.checked)} />
-            <span style={{ color: mitRefs ? "#0f766e" : "#a56a20" }}>
-              {faehig.kann
-                ? `Referenzen gehen mit (${refAnzahl} Bild(er)${faehig.max ? `, höchstens ${faehig.max}` : ""})`
-                : refAnzahl
-                  ? "Modell meldet keine Referenzbilder, trotzdem senden"
-                  : "Referenzen gehen mit, sobald Bilder gewählt sind"}
-            </span>
-          </label>
-
-          {modellHinweis ? <div style={{ fontSize: 11.5, color: "#a56a20", marginBottom: 8 }}>{modellHinweis}</div> : <div style={{ marginBottom: 8 }} />}
-
-          {fehlt.length ? <div style={{ fontSize: 12.5, color: "#a56a20", marginBottom: 8 }}>Fehlt: {fehlt.join(", ")}</div> : null}
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              disabled={!ok || laeuft}
-              onClick={senden}
-              style={{
-                padding: "9px 16px",
-                borderRadius: 8,
-                border: "1px solid #c2410c",
-                background: ok && !laeuft ? "#c2410c" : "#e5e5ea",
-                color: ok && !laeuft ? "#fff" : "#8a8a90",
-                fontSize: 13.5,
-                cursor: ok && !laeuft ? "pointer" : "not-allowed",
-              }}
-            >
-              {laeuft ? "läuft …" : "Bild erzeugen"}
-            </button>
-            <span style={{ fontSize: 12, color: "#8a8a90" }}>{[camLabel, ortLabel, haltLabel, aktLabel].filter(Boolean).join(" · ") || "—"}</span>
-          </div>
-          {fehler ? <div style={{ marginTop: 8, fontSize: 12.5, color: "#a03030" }}>{fehler}</div> : null}
-        </div>
-
-        {bild ? (
-          <div style={{ ...KARTE, background: "#fff", paddingBottom: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: "#6b6b70" }}>Ergebnis {aktiv + 1} von {bilder.length}</span>
-              <span style={{ fontSize: 11, color: "#8a8a90" }}>
-                {bild.modell} · {bild.groesse} · {bild.format}{bild.refs ? ` · ${bild.refs} Ref` : ""}
-              </span>
+    <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(340px,2fr)_3fr] lg:divide-x">
+        <section className="flex min-h-0 flex-col px-4 md:px-5 lg:overflow-y-auto">
+          <div className="flex-1 space-y-4 pb-4">
+            <div>
+              <Button
+                type="button"
+                className="w-full gap-2"
+                variant={builder ? "secondary" : "default"}
+                onClick={() => setBuilder((open) => !open)}
+              >
+                <Pencil />
+                {builder ? "Baukasten schließen" : "Prompt bauen"}
+              </Button>
+              {builder && (
+                <div className="mt-2">
+                  <PromptBaukasten
+                    sieRefs={sieRefs}
+                    meineRefs={meineRefs}
+                    onTake={takeBuilt}
+                    onMissing={setBauFehlt}
+                    onClose={() => setBuilder(false)}
+                  />
+                </div>
+              )}
             </div>
 
-            <img
-              src={bild.src}
-              alt=""
-              style={{ display: "block", width: "100%", maxHeight: "64vh", objectFit: "contain", borderRadius: 8, background: "#0f0f10" }}
-            />
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-              <button
-                type="button"
-                disabled={aktiv === 0}
-                onClick={() => setAktiv((i) => Math.max(0, i - 1))}
-                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13, color: aktiv === 0 ? "#b5b5ba" : "#1d1d1f" }}
-              >
-                zurück
-              </button>
-              <button
-                type="button"
-                disabled={aktiv >= bilder.length - 1}
-                onClick={() => setAktiv((i) => Math.min(bilder.length - 1, i + 1))}
-                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13, color: aktiv >= bilder.length - 1 ? "#b5b5ba" : "#1d1d1f" }}
-              >
-                weiter
-              </button>
-              <button
-                type="button"
-                onClick={() => downloadImage(bild.src, `bild-${Date.now()}.png`)}
-                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #c2410c", background: "#fff", color: "#c2410c", fontSize: 13 }}
-              >
-                Herunterladen
-              </button>
-              <button
-                type="button"
-                onClick={() => setBilder((alt) => alt.filter((_, i) => i !== aktiv))}
-                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #dcdce1", background: "#fff", fontSize: 13 }}
-              >
-                entfernen
-              </button>
+            <div>
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Prompt · {prompt.length} Zeichen</p>
+              <Textarea
+                value={prompt}
+                onChange={(event) => { setPrompt(event.target.value); setGebaut(false); }}
+                rows={8}
+                placeholder="Prompt hier schreiben oder oben bauen"
+                className="font-mono text-[12px]"
+              />
             </div>
+            <NegativeField id="promptstudio-negative" value={negative} onChange={setNegative} />
 
-            {bilder.length > 1 && (
-              <div style={{ display: "flex", gap: 6, overflowX: "auto", marginTop: 10, paddingBottom: 4 }}>
-                {bilder.map((b, i) => (
-                  <button
-                    key={`${i}-${b.src.slice(-12)}`}
-                    type="button"
-                    onClick={() => setAktiv(i)}
-                    style={{
-                      flex: "0 0 auto",
-                      width: 54,
-                      height: 68,
-                      padding: 0,
-                      borderRadius: 6,
-                      overflow: "hidden",
-                      border: i === aktiv ? "2px solid #c2410c" : "1px solid #e2e2e6",
-                      background: "#ececf0",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <img src={b.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                  </button>
-                ))}
+            <div>
+              <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
+              <p className={`mb-2 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
+                {hatSie ? "Sie ist gesetzt." : "Es fehlt noch: sie."}
+                {hatIhn ? " Er läuft automatisch mit, du musst ihn nicht wählen." : " Kein Mann hinterlegt."}
+              </p>
+
+              <div className="space-y-3">
+                <div>
+                  <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {frauen.map((set) => (
+                      <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
+                        aktiv={personIds.includes(set.id)} bei={() => waehle(false, set.id)} />
+                    ))}
+                    {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? (autoEr ? " · automatisch" : "") : " · fehlt"}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {maenner.map((set) => (
+                      <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
+                        aktiv={personIds.includes(set.id)} auto={set.id === autoEr} bei={() => waehle(true, set.id)} />
+                    ))}
+                    {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
+                  </div>
+                </div>
               </div>
+            </div>
+
+            {personIds.length > 0 && (
+              <p className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${ohneMarke.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40 text-muted-foreground"}`}>
+                {ohneMarke.length
+                  ? `${ohneMarke.map((id) => nameOfSet(id)).join(" und ")} hat noch kein Referenzfoto. Solange gilt der ganze Ordner. Unter Referenzen die Fotos markieren, die mitgehen sollen.`
+                  : "Es gehen nur die markierten Referenzfotos mit."}
+              </p>
             )}
 
-            <div style={{ marginTop: 10 }}>
-              {bild.wahl ? <ResultPersons wahl={bild.wahl} /> : null}
+            {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              disabled={!prompt.trim()}
+              onClick={() => setSaving(true)}
+            >
+              <BookmarkPlus /> In Bibliothek speichern
+            </Button>
+
+            <div className="grid grid-cols-2 gap-2 md:gap-3">
+              <OptionSelect label="Modell (Pflicht)" value={model} onChange={setModel} options={VENICE_EDIT_MODEL_OPTIONS} placeholder="Bitte wählen" />
+              <OptionSelect label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTION_TIERS} />
             </div>
-            <div style={{ marginTop: 8, fontSize: 11, color: "#8a8a90", lineHeight: 1.45 }}>{bild.prompt.slice(0, 240)}…</div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[13px] text-muted-foreground">Format</span>
+              {["auto", "9:16", "3:4", "4:3", "1:1", "16:9"].map((wert) => (
+                <Button
+                  key={wert}
+                  type="button"
+                  size="sm"
+                  variant={aspect === wert ? "secondary" : "outline"}
+                  onClick={() => setAspect(wert)}
+                >
+                  {wert === "auto" ? "wie das Bild" : wert}
+                </Button>
+              ))}
+            </div>
+
+            {error && <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</p>}
           </div>
-        ) : (
-          <div style={{ ...KARTE, background: "#fff", fontSize: 12.5, color: "#8a8a90" }}>
-            Prompt wählen, Personen zuordnen und senden: das Bild erscheint hier groß.
+
+          <div className="sticky bottom-0 border-t bg-background py-3">
+            {prompt.trim() && (
+              <div className="mb-2 flex gap-2">
+                <div
+                  className="relative w-16 shrink-0 overflow-hidden rounded-lg border bg-secondary"
+                  style={{ aspectRatio: SEITEN[aspect] ?? "9 / 16" }}
+                >
+                  {vorschauBild ? (
+                    <SignedImage image={{ file_uri: vorschauBild.thumbnail_url || vorschauBild.file_url }} className="h-full w-full object-cover" />
+                  ) : null}
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 text-center text-[10px] text-white">
+                    {aspect === "auto" ? "wie Bild" : aspect}
+                  </span>
+                </div>
+                <p className="line-clamp-4 flex-1 text-[11px] leading-snug text-muted-foreground">{prompt}</p>
+              </div>
+            )}
+            {!prompt.trim() && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
+            {missing.length > 0 && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(" und ")}.</p>}
+            {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
+            {bauBlockt && (
+              <p className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
+                Im Baukasten fehlt noch: {bauFehlt.join(", ")}. Erst im Baukasten wählen, dann übernehmen.
+              </p>
+            )}
+            {cost && (
+              <p className="mb-2 flex items-center justify-between text-[12px] text-muted-foreground">
+                <span>{cost.images} Bilder · {model} · {aspect === "auto" ? "Format wie das Bild" : aspect}</span>
+                <span>≈ {cost.credits} Credits</span>
+              </p>
+            )}
+            <Button
+              type="button"
+              className="h-12 w-full gap-2 text-base md:h-11 md:text-[15px]"
+              disabled={busy || !usableCount || !prompt.trim() || missing.length > 0 || bauBlockt}
+              onClick={run}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <Send />}
+              {busy
+                ? "Läuft …"
+                : missing.length
+                  ? "Personen fehlen"
+                  : bauBlockt
+                    ? "Im Baukasten fehlt etwas"
+                    : !usableCount || !prompt.trim()
+                      ? "Bitte auswählen"
+                      : "Senden"}
+            </Button>
           </div>
-        )}
+        </section>
+
+        <section className="min-h-0 px-4 pb-8 pt-4 md:px-5 lg:overflow-y-auto lg:pt-6">
+          <PromptResult result={result} checking={checking} credits={result?.credits} />
+        </section>
       </div>
+
+      {saving && (
+        <SaveSnippetDialog text={prompt.trim()} negative={negative} model={model} onClose={() => setSaving(false)} />
+      )}
     </div>
+  );
+}
+
+function Kachel({ set, bild, refs, aktiv, auto, bei }) {
+  return (
+    <button
+      type="button"
+      onClick={bei}
+      title={refs ? `${set.name} · ${refs} Referenzfotos` : `${set.name} · kein Referenzfoto`}
+      className={`relative h-16 w-14 overflow-hidden rounded-lg border-2 ${aktiv ? "border-primary" : "border-border"}`}
+    >
+      {bild ? (
+        <SignedImage image={{ file_uri: bild }} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
+          {String(set.name || "?").slice(0, 2)}
+        </span>
+      )}
+      {refs > 0 && (
+        <span className="absolute right-0 top-0 rounded-bl bg-emerald-600 px-1 text-[10px] font-medium text-white">
+          {refs}
+        </span>
+      )}
+      {aktiv && (
+        <span className="absolute inset-x-0 bottom-0 bg-primary py-0.5 text-center text-[10px] text-primary-foreground">
+          {auto ? "auto" : "gewählt"}
+        </span>
+      )}
+    </button>
   );
 }
