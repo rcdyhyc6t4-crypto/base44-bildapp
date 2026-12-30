@@ -1,5 +1,5 @@
 // src/components/scene/PromptStudio.jsx
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkPlus, Loader2, Pencil, Send } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { assetForEditor, uploadAsset } from "@/lib/assets";
 import { imageSize } from "@/lib/editorUtils";
 import { checkPromptResult, editImage, estimateRun } from "@/lib/server-fns";
+import { refsAusSet } from "@/lib/promptNeu.js";
 import { DEFAULT_EDIT_MODEL, RESOLUTION_TIERS, VENICE_EDIT_MODEL_OPTIONS } from "@/lib/tools";
 
 const SEITEN = { "9:16": "9 / 16", "3:4": "3 / 4", "4:3": "4 / 3", "1:1": "1 / 1", "16:9": "16 / 9", auto: "9 / 16" };
@@ -23,7 +24,9 @@ export default function PromptStudio() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
   const [aspect, setAspect] = useState("auto");
-  const [personIds, setPersonIds] = useState([]);
+  const [sieSet, setSieSet] = useState(null);
+  const [erSet, setErSet] = useState(null);
+  const [allein, setAllein] = useState(false);
   const [model, setModel] = useState(DEFAULT_EDIT_MODEL);
   const [resolution, setResolution] = useState("1K");
   const [busy, setBusy] = useState(false);
@@ -39,72 +42,20 @@ export default function PromptStudio() {
   const [saved, setSaved] = useState(false);
   const [bauFehlt, setBauFehlt] = useState([]);
   const [gebaut, setGebaut] = useState(false);
-  const [autoEr, setAutoEr] = useState(null);
   const queryClient = useQueryClient();
-  const autoGesetzt = useRef(false);
 
   const { data: setData } = useQuery({
     queryKey: ["identity-sets"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 50 }),
   });
   const sets = useMemo(() => setData?.items ?? [], [setData]);
-  const frauen = useMemo(() => sets.filter((set) => (set.kind ?? "her") !== "him"), [sets]);
-  const maenner = useMemo(() => sets.filter((set) => set.kind === "him"), [sets]);
 
-  const refsOf = (set) => {
-    const refs = (set?.ref_ids ?? []).filter(Boolean);
-    return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
-  };
+  const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
   const refCount = (set) => (set?.ref_ids ?? []).filter(Boolean).length;
 
-  const hatSie = personIds.some((id) => (sets.find((set) => set.id === id)?.kind ?? "her") !== "him");
-  const hatIhn = personIds.some((id) => sets.find((set) => set.id === id)?.kind === "him");
-  const missing = hatSie ? [] : ["sie"];
+  const missing = sieSet ? [] : ["sie"];
 
-  // Der Mann ist automatisch gesetzt: erstes Maenner-Set, sobald eines da ist.
-  useEffect(() => {
-    if (autoGesetzt.current || !maenner.length) return;
-    autoGesetzt.current = true;
-    const erster = maenner[0];
-    setAutoEr(erster.id);
-    setPersonIds((current) => (current.some((id) => maenner.some((m) => m.id === id)) ? current : [...current, erster.id]));
-  }, [maenner]);
-
-  useEffect(() => {
-    let active = true;
-    const paare = sets
-      .map((set) => ({ setId: set.id, assetId: refsOf(set)[0] }))
-      .filter((entry) => entry.assetId);
-    if (!paare.length) {
-      setBilder({});
-      return () => { active = false; };
-    }
-    Promise.all(paare.map(({ setId, assetId }) => base44.entities.ImageAsset.get(assetId)
-      .then((asset) => [setId, asset.thumbnail_url || asset.file_url])
-      .catch(() => null)))
-      .then((list) => {
-        if (!active) return;
-        const map = {};
-        list.filter(Boolean).forEach(([setId, url]) => { if (url) map[setId] = url; });
-        setBilder(map);
-      });
-    return () => { active = false; };
-  }, [sets]);
-
-  const waehle = (istEr, id) => {
-    setPersonIds((current) => {
-      const gleiche = sets.filter((set) => (set.kind === "him") === istEr).map((set) => set.id);
-      const ohne = current.filter((entry) => !gleiche.includes(entry));
-      if (current.includes(id)) {
-        if (istEr) setAutoEr(null);
-        return ohne;
-      }
-      if (istEr) setAutoEr(null);
-      return [...ohne, id];
-    });
-  };
-
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect, allein: gebautAllein, sieSet: gebauteSie, erSet: gebauterEr }) => {
     if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
@@ -113,21 +64,23 @@ export default function PromptStudio() {
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
     if (builtAspect) setAspect(builtAspect);
+    if (typeof gebautAllein === "boolean") setAllein(gebautAllein);
+    setSieSet(gebauteSie ?? null);
+    setErSet(gebauterEr ?? null);
     setGebaut(true);
   };
 
   useEffect(() => {
     let active = true;
-    const wanted = personIds.flatMap((id) => {
-      const set = sets.find((row) => row.id === id);
-      return refsOf(set).map((assetId) => ({ assetId, setId: id }));
-    });
-    if (!wanted.length) {
+    const paare = [sieSet, allein ? null : erSet]
+      .filter(Boolean)
+      .flatMap((set) => refsAusSet(set).map((assetId) => ({ assetId, setId: set.id })));
+    if (!paare.length) {
       setPersonAssets([]);
       setExcluded([]);
       return () => { active = false; };
     }
-    Promise.all(wanted.map(({ assetId, setId }) => base44.entities.ImageAsset.get(assetId)
+    Promise.all(paare.map(({ assetId, setId }) => base44.entities.ImageAsset.get(assetId)
       .then((asset) => ({ ...asset, setId }))
       .catch(() => null)))
       .then((list) => {
@@ -136,40 +89,44 @@ export default function PromptStudio() {
         setPersonAssets(list.filter(Boolean).filter((a) => (gesehen.has(a.id) ? false : gesehen.add(a.id))));
       });
     return () => { active = false; };
-  }, [personIds, sets]);
+  }, [sieSet, erSet, allein]);
 
-  const sieRefs = useMemo(
-    () => personIds.flatMap((id) => {
-      const set = sets.find((row) => row.id === id);
-      return set && (set.kind ?? "her") !== "him" ? refsOf(set) : [];
-    }),
-    [personIds, sets]
-  );
-  const meineRefs = useMemo(
-    () => personIds.flatMap((id) => {
-      const set = sets.find((row) => row.id === id);
-      return set && set.kind === "him" ? refsOf(set) : [];
-    }),
-    [personIds, sets]
-  );
+  useEffect(() => {
+    let active = true;
+    const ids = [sieSet, allein ? null : erSet].filter(Boolean).map((set) => set.id);
+    if (!ids.length) {
+      setBilder({});
+      return () => { active = false; };
+    }
+    Promise.all(ids.map((id) => {
+      const set = [sieSet, erSet].find((row) => row?.id === id);
+      const assetId = refsAusSet(set)[0];
+      if (!assetId) return Promise.resolve(null);
+      return base44.entities.ImageAsset.get(assetId)
+        .then((asset) => [id, asset.thumbnail_url || asset.file_url])
+        .catch(() => null);
+    }))
+      .then((list) => {
+        if (!active) return;
+        const map = {};
+        list.filter(Boolean).forEach(([id, url]) => { if (url) map[id] = url; });
+        setBilder(map);
+      });
+    return () => { active = false; };
+  }, [sieSet, erSet, allein]);
 
-  const ohneMarke = personIds.filter((id) => {
-    const set = sets.find((row) => row.id === id);
-    return set && !refCount(set);
-  });
+  const ohneMarke = [sieSet, allein ? null : erSet].filter(Boolean).filter((set) => !refCount(set));
 
-  const nameOfSet = (setId) => sets.find((row) => row.id === setId)?.name ?? "Person";
-  const firstOfPerson = (setId) => personAssets.find((asset) => asset.setId === setId) ?? null;
-  const requiredPerson = personIds.map(firstOfPerson).filter(Boolean);
-  const baseAsset = requiredPerson[0] ?? null;
+  const nutzbar = personAssets.filter((asset) => !excluded.includes(asset.id));
+  const baseAsset = nutzbar[0] ?? null;
 
   const imageItems = personAssets.map((asset) => ({
     key: asset.id,
     label: asset.id === baseAsset?.id ? `${nameOfSet(asset.setId)} · Basis` : nameOfSet(asset.setId),
-    required: requiredPerson.some((entry) => entry.id === asset.id),
+    required: asset.setId === sieSet?.id,
     image: { file_uri: asset.thumbnail_url || asset.file_url },
   }));
-  const usableCount = personAssets.filter((asset) => !excluded.includes(asset.id)).length;
+  const usableCount = nutzbar.length;
   const toggleImage = (key) => setExcluded((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
 
   const plannedImages = usableCount ? 1 + Math.min(3, usableCount - 1) : 0;
@@ -189,11 +146,11 @@ export default function PromptStudio() {
   const bauBlockt = gebaut && bauFehlt.length > 0;
 
   const run = async () => {
-    if (!prompt.trim() || !personIds.length || missing.length || bauBlockt) return;
+    if (!prompt.trim() || !sieSet || missing.length || bauBlockt) return;
     setBusy(true);
     setError(null);
     try {
-      const usable = personAssets.filter((asset) => !excluded.includes(asset.id));
+      const usable = nutzbar;
       if (!usable.length) throw new Error("Bitte mindestens ein Bild auswählen.");
       const basisAsset = usable.find((asset) => asset.id === baseAsset?.id)
         ?? usable.find((asset) => (asset.coverage ?? []).includes("full"))
@@ -239,7 +196,7 @@ export default function PromptStudio() {
     }
   };
 
-  const vorschauBild = personAssets.find((asset) => !excluded.includes(asset.id));
+  const vorschauBild = nutzbar[0] ?? null;
 
   return (
     <div className="flex flex-col md:h-full md:overflow-y-auto lg:overflow-hidden">
@@ -259,8 +216,6 @@ export default function PromptStudio() {
               {builder && (
                 <div className="mt-2">
                   <PromptBaukasten
-                    sieRefs={sieRefs}
-                    meineRefs={meineRefs}
                     onTake={takeBuilt}
                     onMissing={setBauFehlt}
                     onClose={() => setBuilder(false)}
@@ -284,44 +239,45 @@ export default function PromptStudio() {
             <div>
               <p className="mb-1.5 text-[13px] text-muted-foreground">Personen im Bild</p>
               <p className={`mb-2 rounded-lg border px-2.5 py-1.5 text-[12px] ${missing.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40"}`}>
-                {hatSie ? "Sie ist gesetzt." : "Es fehlt noch: sie."}
-                {hatIhn ? " Er läuft automatisch mit, du musst ihn nicht wählen." : " Kein Mann hinterlegt."}
+                {sieSet ? `${nameOfSet(sieSet.id)} ist gesetzt.` : "Es fehlt noch: sie. Unter Feld 1 im Baukasten wählen."}
+                {allein ? " Sie ist allein im Bild, dein Bild geht nicht mit." : erSet ? ` ${nameOfSet(erSet.id)} läuft automatisch mit.` : " Kein Mann gesetzt."}
               </p>
 
-              <div className="space-y-3">
-                <div>
-                  <p className="mb-1 text-[11px] text-muted-foreground">Frau{hatSie ? "" : " · fehlt"}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {frauen.map((set) => (
-                      <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
-                        aktiv={personIds.includes(set.id)} bei={() => waehle(false, set.id)} />
-                    ))}
-                    {!frauen.length && <p className="text-[13px] text-muted-foreground">Keine Frau hinterlegt. Unter Referenzen anlegen.</p>}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="mb-1 text-[11px] text-muted-foreground">Mann{hatIhn ? (autoEr ? " · automatisch" : "") : " · fehlt"}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {maenner.map((set) => (
-                      <Kachel key={set.id} set={set} bild={bilder[set.id]} refs={refCount(set)}
-                        aktiv={personIds.includes(set.id)} auto={set.id === autoEr} bei={() => waehle(true, set.id)} />
-                    ))}
-                    {!maenner.length && <p className="text-[13px] text-muted-foreground">Kein Mann hinterlegt. Unter Referenzen anlegen.</p>}
-                  </div>
-                </div>
+              <div className="flex gap-1.5">
+                {sieSet && (
+                  <span className="relative h-16 w-14 overflow-hidden rounded-lg border-2 border-primary">
+                    {bilder[sieSet.id] ? (
+                      <SignedImage image={{ file_uri: bilder[sieSet.id] }} className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
+                        {String(nameOfSet(sieSet.id)).slice(0, 2)}
+                      </span>
+                    )}
+                  </span>
+                )}
+                {erSet && (
+                  <span className={`relative h-16 w-14 overflow-hidden rounded-lg border-2 border-border ${allein ? "opacity-50" : ""}`}>
+                    {bilder[erSet.id] ? (
+                      <SignedImage image={{ file_uri: bilder[erSet.id] }} className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
+                        {String(nameOfSet(erSet.id)).slice(0, 2)}
+                      </span>
+                    )}
+                  </span>
+                )}
               </div>
             </div>
 
-            {personIds.length > 0 && (
+            {sieSet && !allein && (
               <p className={`rounded-lg border px-2.5 py-1.5 text-[12px] ${ohneMarke.length ? "border-amber-500/40 bg-amber-500/5" : "bg-secondary/40 text-muted-foreground"}`}>
                 {ohneMarke.length
-                  ? `${ohneMarke.map((id) => nameOfSet(id)).join(" und ")} hat noch kein Referenzfoto. Solange gilt der ganze Ordner. Unter Referenzen die Fotos markieren, die mitgehen sollen.`
+                  ? `${ohneMarke.map((set) => nameOfSet(set.id)).join(" und ")} hat noch kein Referenzfoto. Solange gilt der ganze Ordner. Unter Referenzen die Fotos markieren, die mitgehen sollen.`
                   : "Es gehen nur die markierten Referenzfotos mit."}
               </p>
             )}
 
-            {personIds.length > 0 && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
+            {sieSet && <PromptImages items={imageItems} excluded={excluded} onToggle={toggleImage} />}
 
             <Button
               type="button"
@@ -376,7 +332,7 @@ export default function PromptStudio() {
             )}
             {!prompt.trim() && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: Prompt.</p>}
             {missing.length > 0 && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: {missing.join(" und ")}.</p>}
-            {personIds.length > 0 && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
+            {sieSet && !usableCount && <p className="mb-2 text-[12px] text-muted-foreground">Es fehlt noch: ein ausgewähltes Bild.</p>}
             {bauBlockt && (
               <p className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[12px]">
                 Im Baukasten fehlt noch: {bauFehlt.join(", ")}. Erst im Baukasten wählen, dann übernehmen.
@@ -417,34 +373,5 @@ export default function PromptStudio() {
         <SaveSnippetDialog text={prompt.trim()} negative={negative} model={model} onClose={() => setSaving(false)} />
       )}
     </div>
-  );
-}
-
-function Kachel({ set, bild, refs, aktiv, auto, bei }) {
-  return (
-    <button
-      type="button"
-      onClick={bei}
-      title={refs ? `${set.name} · ${refs} Referenzfotos` : `${set.name} · kein Referenzfoto`}
-      className={`relative h-16 w-14 overflow-hidden rounded-lg border-2 ${aktiv ? "border-primary" : "border-border"}`}
-    >
-      {bild ? (
-        <SignedImage image={{ file_uri: bild }} className="h-full w-full object-cover" />
-      ) : (
-        <span className="flex h-full w-full items-center justify-center bg-secondary text-[11px] text-muted-foreground">
-          {String(set.name || "?").slice(0, 2)}
-        </span>
-      )}
-      {refs > 0 && (
-        <span className="absolute right-0 top-0 rounded-bl bg-emerald-600 px-1 text-[10px] font-medium text-white">
-          {refs}
-        </span>
-      )}
-      {aktiv && (
-        <span className="absolute inset-x-0 bottom-0 bg-primary py-0.5 text-center text-[10px] text-primary-foreground">
-          {auto ? "auto" : "gewählt"}
-        </span>
-      )}
-    </button>
   );
 }
