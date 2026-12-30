@@ -31,11 +31,6 @@ function Kachel({ set, bild, refs, aktiv, bei }) {
             {refs}
           </span>
         )}
-        {!refs && (
-          <span className="absolute inset-x-0 top-0 bg-amber-500/85 py-0.5 text-center text-[9px] text-white">
-            kein Foto
-          </span>
-        )}
         {aktiv && (
           <span className="absolute inset-x-0 bottom-0 bg-primary py-0.5 text-center text-[10px] text-primary-foreground">
             gewählt
@@ -51,7 +46,7 @@ function Inhalt({ sieSetId, erSetId, bei }) {
   const [suche, setSuche] = useState("");
   const [bilder, setBilder] = useState({});
 
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: ["identity-sets", "wahl"],
     queryFn: () => base44.entities.IdentitySet.list({ limit: 100 }),
     retry: false,
@@ -60,20 +55,19 @@ function Inhalt({ sieSetId, erSetId, bei }) {
 
   const sets = useMemo(() => {
     const roh = data?.items ?? data;
-    return Array.isArray(roh) ? roh : [];
+    return Array.isArray(roh) ? roh.filter(Boolean) : [];
   }, [data]);
 
   const refsOf = (set) => {
     const refs = (set?.ref_ids ?? []).filter(Boolean);
     return refs.length ? refs : (set?.asset_ids ?? []).filter(Boolean);
   };
-  const refAnzahl = (set) => (set?.ref_ids ?? []).filter(Boolean).length;
 
   useEffect(() => {
     let aktiv = true;
     const paare = sets
-      .map((set) => ({ setId: set?.id, assetId: refsOf(set)[0] }))
-      .filter((eintrag) => eintrag.setId && eintrag.assetId);
+      .map((set) => ({ setId: set.id, assetId: refsOf(set)[0] }))
+      .filter((e) => e.assetId);
     if (!paare.length) {
       setBilder({});
       return () => {
@@ -100,23 +94,17 @@ function Inhalt({ sieSetId, erSetId, bei }) {
   }, [sets]);
 
   const wort = suche.trim().toLowerCase();
-  const filtern = (liste) =>
-    wort ? liste.filter((set) => nameVon(set).toLowerCase().includes(wort)) : liste;
+  const filtern = (liste) => (wort ? liste.filter((set) => nameVon(set).toLowerCase().includes(wort)) : liste);
 
   const reihe = (titel, liste, istEr) => {
     const treffer = filtern(liste);
     return (
       <div className="space-y-1">
-        <p className="text-[11px] text-muted-foreground">
-          {titel} · {liste.length}
-          {treffer.length !== liste.length ? ` · ${treffer.length} Treffer` : ""}
-        </p>
+        <p className="text-[11px] text-muted-foreground">{titel} · {liste.length}</p>
         {!liste.length && (
           <p className="text-[12px] text-muted-foreground">Nichts hinterlegt. Unter Referenzen anlegen.</p>
         )}
-        {liste.length > 0 && !treffer.length && (
-          <p className="text-[12px] text-muted-foreground">Kein Treffer.</p>
-        )}
+        {liste.length > 0 && !treffer.length && <p className="text-[12px] text-muted-foreground">Kein Treffer.</p>}
         {treffer.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {treffer.map((set) => (
@@ -124,7 +112,7 @@ function Inhalt({ sieSetId, erSetId, bei }) {
                 key={set.id}
                 set={set}
                 bild={bilder[set.id]}
-                refs={refAnzahl(set)}
+                refs={(set.ref_ids ?? []).filter(Boolean).length}
                 aktiv={istEr ? erSetId === set.id : sieSetId === set.id}
                 bei={() => bei(set)}
               />
@@ -140,10 +128,7 @@ function Inhalt({ sieSetId, erSetId, bei }) {
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Personen</span>
         <span className="text-[11px] text-neutral-500">
-          {sieSetId ? "sie" : ""}
-          {sieSetId && erSetId ? " · " : ""}
-          {erSetId ? "du" : ""}
-          {!sieSetId && !erSetId ? "nichts gewählt" : ""}
+          {sieSetId || erSetId ? `${[sieSetId, erSetId].filter(Boolean).length} gewählt` : "nichts gewählt"}
         </span>
       </div>
 
@@ -156,25 +141,16 @@ function Inhalt({ sieSetId, erSetId, bei }) {
 
       {isPending ? (
         <p className="py-2 text-[12px] text-neutral-500">Personen werden geladen …</p>
-      ) : isError ? (
-        <p className="py-2 text-[12px] text-amber-700">
-          Personen konnten nicht geladen werden: {String(error?.message ?? "unbekannt")}
-        </p>
       ) : (
         <>
           {reihe("Sie", sets.filter((set) => (set.kind ?? "her") !== "him"), false)}
           {reihe("Du", sets.filter((set) => set.kind === "him"), true)}
         </>
       )}
-
-      <p className="text-[11px] leading-snug text-neutral-500">
-        Es gehen nur die markierten Referenzfotos mit. Die Auswahl bleibt beim nächsten Öffnen erhalten.
-      </p>
     </div>
   );
 }
 
-// Fängt Fehler der Auswahl ab, damit sie nicht die ganze Seite mitnimmt.
 export default class PersonenWahl extends Component {
   constructor(props) {
     super(props);
@@ -189,9 +165,7 @@ export default class PersonenWahl extends Component {
     if (this.state.fehler) {
       return (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-800">
-          Die Personenauswahl konnte nicht aufgebaut werden: {String(this.state.fehler?.message ?? "unbekannt")}
-          <br />
-          Der Rest der Seite läuft weiter.
+          Personenauswahl nicht aufbaubar: {String(this.state.fehler?.message ?? "unbekannt")}
         </div>
       );
     }
