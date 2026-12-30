@@ -80,7 +80,15 @@ export const NEGFINGER = [
   "no spread fingers, no fist",
 ];
 
-export const NEGPENIS = ["no bent glans", "no swollen shaft", "no missing thumb"];
+export const NEGPENIS = [
+  "no bent glans",
+  "no swollen shaft",
+  "no missing thumb",
+  "no oversized penis",
+  "no huge glans",
+  "no long thick shaft",
+  "no exaggerated porn size",
+];
 export const NEGACHSE = ["no twisted torso", "no head turned backwards", "no impossible hip angle"];
 export const NEGARM = ["no arm through the body", "no third arm", "no hand without an owner"];
 export const NEGTOY = ["no toy held instead of inserted", "no toy floating", "no second toy"];
@@ -96,21 +104,20 @@ export const NEGSPERMA = ["no cum", "no white drops on the skin"];
 export const NEGSQUIRT = ["no squirting"];
 export const NEGAUSDRUCK = ["no smiling", "no neutral blank face", "no looking away"];
 
+// Mass: eigenes Feld, steht immer frueh und wird nicht gekuerzt.
+export const PENIS_MASS =
+  "his penis short and slim, about as long as a hand is wide, at most one and a half hand widths, glans proportionate to the shaft";
+
+export const PENIS_MASS_TEXT = "kurz und schmal, eine Handbreit, höchstens eineinhalb";
+
 export const MOTIV_FEST = [
   "amateur, real skin, phone photo, natural light, no studio look",
   "shaft, scrotum and vulva hairless",
-  "his penis one to one and a half hand widths",
 ];
 
 export const MOTIV_ALLEIN = [
   "amateur, real skin, phone photo, natural light, no studio look",
   "vulva hairless",
-];
-
-export const MOTIV_ALLEIN_POV = [
-  "amateur, real skin, phone photo, natural light, no studio look",
-  "shaft, scrotum and vulva hairless",
-  "his penis one to one and a half hand widths",
 ];
 
 // ---------------------------------------------------------------- Orte
@@ -399,11 +406,11 @@ export const AKTE = [
     text: "both at once, neither kisses" },
   { id: "fingern_v", label: "Sie fingert sich", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: "sie", mund: null, loch: "v", tiefe: false,
     text: "she fingers herself" },
-  { id: "fingern_a", label: "Sie fingert sich im Po", k: ["lie", "vier", "kante", "sitz", "sitz_hoch"], hand: "sie", mund: null, loch: "a", tiefe: false,
+  { id: "fingern_a", label: "Sie fingert sich im Po", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh"], hand: "sie", mund: null, loch: "a", tiefe: false,
     text: "she fingers her own ass" },
   { id: "er_fingert_v", label: "Du fingerst sie", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: "er", mund: null, loch: "v", tiefe: false,
     text: "he fingers her" },
-  { id: "er_fingert_a", label: "Du fingerst sie im Po", k: ["lie", "vier", "kante", "sitz", "sitz_hoch"], hand: "er", mund: null, loch: "a", tiefe: false,
+  { id: "er_fingert_a", label: "Du fingerst sie im Po", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh"], hand: "er", mund: null, loch: "a", tiefe: false,
     text: "he fingers her ass" },
   { id: "penis_v", label: "Penis in der Vagina", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: null, mund: null, loch: "v", tiefe: true,
     text: "he enters her with his penis" },
@@ -411,7 +418,7 @@ export const AKTE = [
     text: "he enters her ass with his penis" },
   { id: "toy_v", label: "Toy in der Vagina", k: ["lie", "vier", "kante", "sitz", "sitz_hoch", "steh", "wand", "auto"], hand: "sie", mund: null, loch: "v", tiefe: true,
     text: "a toy enters her vagina" },
-  { id: "toy_a", label: "Toy im Po", k: ["lie", "vier", "kante", "sitz_hoch"], hand: "sie", mund: null, loch: "a", tiefe: true,
+  { id: "toy_a", label: "Toy im Po", k: ["lie", "vier", "kante", "sitz_hoch", "steh"], hand: "sie", mund: null, loch: "a", tiefe: true,
     text: "a toy enters her ass" },
   { id: "handjob", label: "Handjob", k: ["lie", "kante", "sitz", "sitz_hoch", "steh", "wand", "vier", "auto"], hand: "sie", mund: null, loch: null, tiefe: false,
     text: "her fist around his shaft, thumb over the glans, shaft upright" },
@@ -443,7 +450,7 @@ export const HALTUNG_AKTE = {
   kante_lieg: ["blasen", "handjob", "sie_an_ihm", "lecken", "penis_v", "penis_a", "anreiben", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "toy_v", "toy_a", "masturbiert"],
   kante_sitz: ["blasen", "handjob", "lecken", "sie_an_ihm", "rimming", "penis_v", "penis_a", "anreiben", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "toy_v", "toy_a", "masturbiert"],
   kante_steht: ["penis_v", "penis_a", "anreiben", "rimming", "handjob", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "toy_v", "toy_a", "masturbiert"],
-  knieend: ["blasen", "handjob", "sie_an_ihm"],
+  knieend: ["blasen", "handjob", "sie_an_ihm", "fingern_v", "fingern_a", "masturbiert", "toy_v"],
   sitz_schoss: ["penis_v", "penis_a", "anreiben", "fingern_v", "er_fingert_v", "toy_v", "masturbiert"],
   sitz_reiten: ["penis_v", "penis_a", "anreiben", "fingern_v", "er_fingert_v", "toy_v", "masturbiert"],
   hoch_sitz: ["blasen", "handjob", "sie_an_ihm", "lecken", "penis_v", "penis_a", "anreiben", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "toy_v", "toy_a", "masturbiert"],
@@ -698,6 +705,8 @@ export const buildPrompt = (wahl) => {
   if (alleinPov(wahl)) teile.push("exactly one woman and one penis at the edge, no second man");
   else if (allein(wahl)) teile.push("exactly one woman, no man");
   else teile.push("exactly one man and one woman, one penis only");
+  // Das Mass steht vor allem, was gekuerzt werden kann.
+  if (!allein(wahl) || alleinPov(wahl)) teile.push(PENIS_MASS);
   teile.push(`face: ${gesichtEnglisch(wahl)}`);
   if (wahl?.ausdruck) teile.push(ausdruckSatz(wahl.ausdruck));
   if (ort) teile.push(ort.text);
@@ -711,7 +720,7 @@ export const buildPrompt = (wahl) => {
   const fingerAktiv = !!wahl?.akt && (wahl.akt.startsWith("fingern") || wahl.akt.startsWith("er_fingert") || wahl.akt === "masturbiert");
   teile.push(haendeText({ fingerAktiv, quelle: wahl?.quelle, sieHand: wahl.hand, allein: allein(wahl), mund: werkzeugFuer(wahl?.akt) === "mund" }));
 
-  teile.push((alleinPov(wahl) ? MOTIV_ALLEIN_POV : allein(wahl) ? MOTIV_ALLEIN : MOTIV_FEST).join(", "));
+  teile.push((allein(wahl) ? MOTIV_ALLEIN : MOTIV_FEST).join(", "));
   teile.push(refsText(wahl));
   teile.push(personenText(wahl));
   teile.push("off-centre, slightly crooked");
@@ -756,6 +765,7 @@ export const vorschauText = (wahl) => {
   zeilen.push(`Kamera: ${cam ? `${cam.gruppe} – ${cam.label}` : "offen"}`);
   zeilen.push(`Personen: ${wahl?.sieSet?.name || "offen"}${allein(wahl) ? (alleinPov(wahl) ? " allein, dein Becken am Rand" : " allein, kein Mann") : wahl?.spielart === "paar" ? ` und ${wahl?.erSet?.name || "du"}` : " und offen"}`);
   zeilen.push(`Bilder: ${(wahl?.bilder || []).length} von ihr${allein(wahl) ? ", keines von dir" : `, ${(wahl?.meine || []).length} von dir`}`);
+  zeilen.push(`Maß: ${allein(wahl) && !alleinPov(wahl) ? "kein Penis im Bild" : PENIS_MASS_TEXT}`);
   zeilen.push(`Ort: ${ort?.label || "offen"}`);
   zeilen.push(`Handlung: ${akt?.label || "offen"}`);
   zeilen.push(`Stellung: ${haltung?.label || "offen"}`);

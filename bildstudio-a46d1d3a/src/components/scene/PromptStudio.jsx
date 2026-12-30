@@ -55,7 +55,14 @@ export default function PromptStudio() {
 
   const missing = sieSet ? [] : ["sie"];
 
-  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect, allein: gebautAllein, sieSet: gebauteSie, erSet: gebauterEr }) => {
+  // Personen kommen sofort aus dem Baukasten, nicht erst beim Uebernehmen.
+  const uebernehmePersonen = ({ sieSet: neueSie, erSet: neuerEr, allein: neueAllein }) => {
+    setSieSet(neueSie ?? null);
+    setErSet(neuerEr ?? null);
+    setAllein(Boolean(neueAllein));
+  };
+
+  const takeBuilt = ({ prompt: builtPrompt, negative: builtNegative, aspect: builtAspect }) => {
     if (builtPrompt !== undefined) {
       setPrompt(builtPrompt);
       setResult(null);
@@ -64,9 +71,6 @@ export default function PromptStudio() {
     }
     if (builtNegative !== undefined) setNegative(builtNegative);
     if (builtAspect) setAspect(builtAspect);
-    if (typeof gebautAllein === "boolean") setAllein(gebautAllein);
-    setSieSet(gebauteSie ?? null);
-    setErSet(gebauterEr ?? null);
     setGebaut(true);
   };
 
@@ -218,6 +222,7 @@ export default function PromptStudio() {
                   <PromptBaukasten
                     onTake={takeBuilt}
                     onMissing={setBauFehlt}
+                    onPersonen={uebernehmePersonen}
                     onClose={() => setBuilder(false)}
                   />
                 </div>

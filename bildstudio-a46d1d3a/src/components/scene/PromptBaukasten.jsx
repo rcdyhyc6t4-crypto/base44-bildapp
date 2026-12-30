@@ -12,7 +12,13 @@ import {
   spielarten, tiefenFuer, toysFuer, vorschauText, werkzeugFuer,
 } from "../../lib/promptNeu.js";
 
-const SPEICHER = "baukasten_wahl_v55";
+const SPEICHER = "baukasten_wahl_v56";
+
+// Optionen kommen je nach Stand als { wert, text } oder { id, label }.
+const alsOption = (o) => ({
+  wert: o?.wert ?? o?.id ?? "",
+  text: o?.text ?? o?.label ?? String(o?.wert ?? o?.id ?? ""),
+});
 
 function Feld({ nr, titel, hinweis, children }) {
   return (
@@ -27,9 +33,10 @@ function Feld({ nr, titel, hinweis, children }) {
 }
 
 function Chips({ optionen, wert, bei, eng, duenn = () => false }) {
+  const liste = (optionen || []).map(alsOption);
   return (
     <div className="flex flex-wrap gap-1.5">
-      {optionen.map((o) => {
+      {liste.map((o) => {
         const aktiv = String(o.wert) === String(wert ?? "");
         return (
           <button
@@ -59,15 +66,7 @@ function Kachel({ set, bild, refs, aktiv, auto, bei }) {
       type="button"
       onClick={bei}
       title={refs ? `${set.name} · ${refs} Referenzfotos` : `${set.name} · kein Referenzfoto`}
-      style={{
-        padding: 0,
-        width: 58,
-        flex: "0 0 auto",
-        border: "none",
-        background: "none",
-        cursor: "pointer",
-        textAlign: "left",
-      }}
+      style={{ padding: 0, width: 58, flex: "0 0 auto", border: "none", background: "none", cursor: "pointer", textAlign: "left" }}
     >
       <span
         style={{
@@ -120,7 +119,7 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ onTake, onMissing, onClose }) {
+export default function PromptBaukasten({ onTake, onMissing, onPersonen, onClose }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
@@ -152,9 +151,7 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
 
   useEffect(() => {
     let aktiv = true;
-    const paare = liste
-      .map((p) => ({ id: p.id, assetId: refsAusSet(p)[0] }))
-      .filter((e) => e.assetId);
+    const paare = liste.map((p) => ({ id: p.id, assetId: refsAusSet(p)[0] })).filter((e) => e.assetId);
     if (!paare.length) {
       setBilder({});
       return () => { aktiv = false; };
@@ -191,6 +188,11 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
     [wahl, allein]
   );
 
+  // Das Studio bekommt die Personen sofort, nicht erst beim Uebernehmen.
+  useEffect(() => {
+    onPersonen?.({ sieSet: wahl.sieSet, erSet: wahl.erSet, allein });
+  }, [wahl.sieSet, wahl.erSet, allein, onPersonen]);
+
   const setze = (feld, wert) =>
     setWahl((alt) => {
       const roh = { ...alt, [feld]: wert };
@@ -222,9 +224,8 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
 
   const aktListe = useMemo(() => (wahl.ort ? akteFuerOrt(wahl.ort, wahl.spielart) : []), [wahl.ort, wahl.spielart]);
   const haltungListe = useMemo(() => {
-    if (!wahl.akt) return [];
-    if (wahl.ort) return haltungenFuer(wahl.ort, wahl.akt, wahl.quelle, wahl.spielart);
-    return [];
+    if (!wahl.akt || !wahl.ort) return [];
+    return haltungenFuer(wahl.ort, wahl.akt, wahl.quelle, wahl.spielart);
   }, [wahl.ort, wahl.akt, wahl.quelle, wahl.spielart]);
   const quelleListe = useMemo(() => quellenFuer(wahl), [wahl.akt, wahl.spielart, wahl.quelle]);
   const camListe = useMemo(
@@ -263,6 +264,13 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
     Boolean(wahl.akt) &&
     (tiefen.length > 0 || toys.length > 0 || finger.length > 0 || werkzeug === "anreiben" || werkzeug === "mund" || werkzeug === "reiben");
 
+  // Nummern laufen mit: ausgeblendete Felder lassen keine Luecke.
+  let zaehler = 0;
+  const nr = () => {
+    zaehler += 1;
+    return zaehler;
+  };
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4">
       <button type="button" onClick={() => setOffen((o) => !o)} className="flex items-center justify-between text-left">
@@ -276,7 +284,7 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
             {refIds(effektiv).length} Referenzbild(er) verankert · {prompt.length}/{GRENZE} · Negativ {neg.length}/{NEG_MAX}
           </div>
 
-          <Feld nr={1} titel="Was möchtest du sehen" hinweis={allein ? "Sie allein: dein Bild geht nicht mit, kein Mann im Bild." : null}>
+          <Feld nr={nr()} titel="Was möchtest du sehen" hinweis={allein ? "Sie allein: dein Bild geht nicht mit, kein Mann im Bild." : null}>
             <Chips eng wert={wahl.spielart} optionen={spielarten()} bei={(v) => setze("spielart", v)} />
 
             <div className="mt-2 flex flex-col gap-1">
@@ -324,33 +332,37 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
             </div>
           </Feld>
 
-          <Feld nr={2} titel="Wo" hinweis={wahl.spielart ? null : "Erst wählen, was du sehen willst."}>
-            {wahl.spielart ? (
-              <Chips eng wert={wahl.ort} optionen={ORTE.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
+          <Feld nr={nr()} titel="Wo" hinweis={wahl.spielart ? null : "Erst wählen, was du sehen willst."}>
+            <Chips eng wert={wahl.ort} optionen={ORTE.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
+          </Feld>
+
+          <Feld nr={nr()} titel="Handlung" hinweis={wahl.ort ? null : "Erst den Ort wählen."}>
+            {wahl.ort ? (
+              aktListe.length ? (
+                <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
+              ) : (
+                <p className="text-xs text-neutral-400">An diesem Ort geht nichts.</p>
+              )
             ) : (
-              <p className="text-xs text-neutral-400">Erst wählen, was du sehen willst.</p>
+              <p className="text-xs text-neutral-400">Erst den Ort wählen.</p>
             )}
           </Feld>
 
-          <Feld nr={3} titel="Handlung" hinweis={wahl.ort ? null : "Erst den Ort wählen."}>
-            {wahl.ort && aktListe.length ? (
-              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
+          <Feld nr={nr()} titel="Stellung" hinweis={haltung ? haltungSatz(haltung.id) : null}>
+            {wahl.akt ? (
+              haltungListe.length ? (
+                <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: h.label }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
+              ) : (
+                <p className="text-xs text-neutral-400">Für diese Handlung gibt es keine passende Stellung.</p>
+              )
             ) : (
-              <p className="text-xs text-neutral-400">{wahl.ort ? "An diesem Ort geht nichts." : "Erst den Ort wählen."}</p>
-            )}
-          </Feld>
-
-          <Feld nr={4} titel="Stellung" hinweis={haltung ? haltungSatz(haltung.id) : null}>
-            {wahl.akt && haltungListe.length ? (
-              <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: h.label }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
-            ) : (
-              <p className="text-xs text-neutral-400">{wahl.akt ? "Für diese Handlung gibt es keine passende Stellung." : "Erst die Handlung wählen."}</p>
+              <p className="text-xs text-neutral-400">Erst die Handlung wählen.</p>
             )}
           </Feld>
 
           {zeigtEindringen && (
             <Feld
-              nr={5}
+              nr={nr()}
               titel={werkzeug === "toy" ? "Toy und Tiefe" : werkzeug === "penis" ? "Tiefe, mit Penis" : werkzeug === "finger" ? "Finger" : werkzeug === "mund" ? "Im Mund" : "Eindringen"}
               hinweis={werkzeug === "reiben" ? "nur anreiben, nichts innen" : werkzeug === "mund" ? "Lippen hinter der Eichel, Schaft halb im Mund" : null}
             >
@@ -368,26 +380,26 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
             </Feld>
           )}
 
-          <Feld nr={6} titel="Ausdruck">
+          <Feld nr={nr()} titel="Ausdruck">
             <Chips eng wert={wahl.ausdruck} optionen={AUSDRUCK.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("ausdruck", wahl.ausdruck === v ? null : v)} />
           </Feld>
 
-          <Feld nr={7} titel="Squirt">
+          <Feld nr={nr()} titel="Squirt">
             <Chips eng wert={wahl.squirt} optionen={SQUIRT.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("squirt", wahl.squirt === v ? null : v)} />
           </Feld>
 
           {spermaMoeglich(effektiv) && (
-            <Feld nr={8} titel="Sperma">
+            <Feld nr={nr()} titel="Sperma">
               <Chips eng wert={wahl.sperma} optionen={SPERMA.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("sperma", wahl.sperma === v ? null : v)} />
             </Feld>
           )}
 
-          <Feld nr={9} titel="Quelle">
+          <Feld nr={nr()} titel="Quelle">
             <Chips eng wert={wahl.quelle} optionen={QUELLEN.filter((q) => quelleListe.includes(q.id)).map((q) => ({ wert: q.id, text: q.label }))} bei={(v) => setze("quelle", v)} />
           </Feld>
 
           <Feld
-            nr={10}
+            nr={nr()}
             titel="Kamera"
             hinweis={camListe.length ? `Format ${FORMAT[format] ?? format} · ${gesichtLage(effektiv)}` : "Erst Handlung und Stellung wählen."}
           >
@@ -409,7 +421,7 @@ export default function PromptBaukasten({ onTake, onMissing, onClose }) {
             )}
           </Feld>
 
-          <Feld nr={11} titel="Vorschau">
+          <Feld nr={nr()} titel="Vorschau">
             <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
               {zeilen.length ? zeilen.map((z) => <div key={z}>{z}</div>) : "Noch nichts gewählt."}
             </div>
