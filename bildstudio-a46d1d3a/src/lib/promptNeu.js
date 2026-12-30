@@ -94,27 +94,31 @@ export const ORTE = [
 export const orte = (k) => (k ? ORTE.filter((o) => o.k.includes(k)) : ORTE);
 
 // ---------------------------------------------------------------- Haltungen
+// k darf eine Liste sein: eine Stellung kann an mehreren Ortsarten gehen.
 export const HALTUNGEN = [
-  { id: "ruecken", label: "Sie liegt auf dem Ruecken", k: "lie", gesicht: "vorn", text: "sie liegt auf dem Ruecken, Beine geoeffnet, er zwischen ihren Schenkeln" },
-  { id: "bauch", label: "Sie liegt auf dem Bauch", k: "lie", gesicht: "nein", text: "sie liegt auf dem Bauch, Becken angehoben, er kniet dahinter" },
-  { id: "seitlich", label: "Sie liegt seitlich", k: "lie", gesicht: "schulter", text: "sie liegt auf der Seite, oberes Bein angewinkelt, er hinter ihr" },
-  { id: "neunundsechzig", label: "Sie liegt verkehrt herum ueber dir", k: "lie", gesicht: "schulter",
+  { id: "ruecken", label: "Sie liegt auf dem Ruecken", k: ["lie"], gesicht: "vorn", text: "sie liegt auf dem Ruecken, Beine geoeffnet, er zwischen ihren Schenkeln" },
+  { id: "bauch", label: "Sie liegt auf dem Bauch", k: ["lie"], gesicht: "nein", text: "sie liegt auf dem Bauch, Becken angehoben, er kniet dahinter" },
+  { id: "seitlich", label: "Sie liegt seitlich", k: ["lie"], gesicht: "schulter", text: "sie liegt auf der Seite, oberes Bein angewinkelt, er hinter ihr" },
+  { id: "neunundsechzig", label: "Sie liegt verkehrt herum ueber dir", k: ["lie"], gesicht: "schulter",
     einKoerper: "ein Frauenkoerper: ihr Kopf am Schaft, ihr Koerper von dort ueber seine Brust, ihr Becken ueber seinem Gesicht, ihre Knie neben seinen Ohren",
     text: "er liegt auf dem Ruecken, sie verkehrt herum ueber ihm, ihr Mund am Schaft, der Schaft gerade zu seinem Becken, sein Mund auf ihrer Vulva, Lippen um die Klitoris, nicht auf ihrem Mund" },
-  { id: "vier", label: "Sie auf allen vieren", k: "vier", gesicht: "nein", text: "sie stuetzt auf Haenden und Knien, Ruecken durchgedrueckt, er kniet hinter ihr" },
-  { id: "kante_lieg", label: "Sie liegt mit dem Kopf ueber der Kante", k: "kante", gesicht: "schulter", text: "sie liegt auf der Kante, Kopf haengt nach unten, er steht davor" },
-  { id: "kante_sitz", label: "Sie sitzt auf der Kante", k: "kante", gesicht: "vorn", text: "sie sitzt breitbeinig auf der Kante, Fuesse am Boden, er dazwischen" },
-  { id: "kante_steht", label: "Sie steht vorn ueber gebeugt", k: "kante", gesicht: "schulter", steht: true, text: "sie steht vorn ueber gebeugt, Haende aufgestuetzt, er steht aufrecht hinter ihr" },
-  { id: "sitz_schoss", label: "Sie sitzt auf ihm", k: "sitz", gesicht: "vorn", text: "sie sitzt auf seinem Schoss, Gesicht zu ihm" },
-  { id: "sitz_reiten", label: "Sie reitet auf ihm", k: "sitz", gesicht: "vorn", text: "sie reitet auf ihm, Oberkoerper aufgerichtet, Gesicht zur Kamera" },
-  { id: "hoch_sitz", label: "Sie sitzt erhoeht", k: "sitz_hoch", gesicht: "vorn", text: "sie sitzt erhoeht, Becken auf der Kante, Beine herab" },
-  { id: "steht_vorn", label: "Sie steht, er von vorn", k: "steh", gesicht: "vorn", text: "sie steht, ein Bein angehoben, er vor ihr" },
-  { id: "steht_wand", label: "Sie steht an der Wand", k: "wand", gesicht: "schulter", text: "sie steht mit dem Ruecken an der Wand, er vor ihr" },
-  { id: "steht_hinten", label: "Sie steht, er von hinten", k: "steh", gesicht: "nein", text: "sie steht vorn ueber gebeugt, er steht aufrecht hinter ihr" },
-  { id: "auto_sitz", label: "Sie sitzt im Auto", k: "auto", gesicht: "vorn", text: "sie sitzt auf dem Ruecksitz, Tuer offen, Beine heraus" },
+  { id: "vier", label: "Sie auf allen vieren", k: ["vier"], gesicht: "nein", text: "sie stuetzt auf Haenden und Knien, Ruecken durchgedrueckt, er kniet hinter ihr" },
+  { id: "kante_lieg", label: "Sie liegt mit dem Kopf ueber der Kante", k: ["kante"], gesicht: "schulter", text: "sie liegt auf der Kante, Kopf haengt nach unten, er steht davor" },
+  { id: "kante_sitz", label: "Sie sitzt auf der Kante", k: ["kante"], gesicht: "vorn", text: "sie sitzt breitbeinig auf der Kante, Fuesse am Boden, er dazwischen" },
+  { id: "kante_steht", label: "Sie steht vorn ueber gebeugt", k: ["kante"], gesicht: "schulter", steht: true, text: "sie steht vorn ueber gebeugt, Haende aufgestuetzt, er steht aufrecht hinter ihr" },
+  { id: "knieend", label: "Sie kniet vor dir", k: ["kante", "steh", "sitz", "lie"], gesicht: "vorn", text: "sie kniet vor ihm, Oberkoerper aufgerichtet, Gesicht zu ihm, seine Haende an ihrem Kopf" },
+  { id: "sitz_schoss", label: "Sie sitzt auf ihm", k: ["sitz"], gesicht: "vorn", text: "sie sitzt auf seinem Schoss, Gesicht zu ihm" },
+  { id: "sitz_reiten", label: "Sie reitet auf ihm", k: ["sitz"], gesicht: "vorn", text: "sie reitet auf ihm, Oberkoerper aufgerichtet, Gesicht zur Kamera" },
+  { id: "hoch_sitz", label: "Sie sitzt erhoeht", k: ["sitz_hoch"], gesicht: "vorn", text: "sie sitzt erhoeht, Becken auf der Kante, Beine herab" },
+  { id: "steht_vorn", label: "Sie steht, er von vorn", k: ["steh"], gesicht: "vorn", text: "sie steht, ein Bein angehoben, er steht vor ihr" },
+  { id: "steht_wand", label: "Sie steht an der Wand", k: ["wand"], gesicht: "schulter", text: "sie steht mit dem Ruecken an der Wand, er vor ihr" },
+  { id: "steht_hinten", label: "Sie steht, er von hinten", k: ["steh"], gesicht: "nein", text: "sie steht vorn ueber gebeugt, er steht aufrecht hinter ihr" },
+  { id: "auto_sitz", label: "Sie sitzt im Auto", k: ["auto"], gesicht: "vorn", text: "sie sitzt auf dem Ruecksitz, Tuer offen, Beine heraus" },
 ];
 
 export const haltungSatz = (id) => HALTUNGEN.find((h) => h.id === id)?.text || "";
+
+const ks = (h) => (Array.isArray(h?.k) ? h.k : h?.k ? [h.k] : []);
 
 // ---------------------------------------------------------------- Tiefe
 export const TIEFE_ANKER = {
@@ -335,6 +339,32 @@ export const aktLabel = (id) => AKTE.find((a) => a.id === id)?.label || "";
 
 export const ART_ORDER = ["blasen", "lecken", "neunundsechzig", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "penis_v", "penis_a", "toy_v", "toy_a", "handjob", "rimming", "sie_an_ihm", "anreiben", "masturbiert", "solo"];
 
+// ---------------------------------------------------------------- Welche Handlung geht in welcher Stellung
+// Grund: liegt der Penis in ihr, kann sie nicht blasen; kniet sie, kann er nicht lecken.
+export const HALTUNG_AKTE = {
+  ruecken: ["lecken", "fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "penis_v", "penis_a", "toy_v", "toy_a", "anreiben", "masturbiert", "solo", "handjob"],
+  bauch: ["fingern_a", "er_fingert_a", "penis_v", "penis_a", "toy_a", "anreiben", "rimming", "solo"],
+  seitlich: ["fingern_v", "er_fingert_v", "penis_v", "penis_a", "toy_v", "anreiben", "masturbiert", "solo"],
+  neunundsechzig: ["neunundsechzig"],
+  vier: ["fingern_v", "fingern_a", "er_fingert_v", "er_fingert_a", "penis_v", "penis_a", "toy_v", "toy_a", "anreiben", "rimming", "solo"],
+  kante_lieg: ["blasen", "handjob", "sie_an_ihm", "penis_v", "penis_a", "anreiben"],
+  kante_sitz: ["blasen", "handjob", "lecken", "penis_v", "penis_a", "anreiben", "masturbiert", "solo"],
+  kante_steht: ["penis_v", "penis_a", "anreiben", "rimming", "solo"],
+  knieend: ["blasen", "handjob", "sie_an_ihm"],
+  sitz_schoss: ["penis_v", "penis_a", "anreiben"],
+  sitz_reiten: ["penis_v", "penis_a", "anreiben"],
+  hoch_sitz: ["blasen", "handjob", "sie_an_ihm", "lecken", "penis_v", "penis_a", "anreiben", "masturbiert", "solo"],
+  steht_vorn: ["blasen", "lecken", "handjob", "penis_v", "penis_a", "anreiben"],
+  steht_wand: ["blasen", "handjob", "penis_v", "penis_a", "anreiben"],
+  steht_hinten: ["penis_v", "penis_a", "anreiben", "rimming"],
+  auto_sitz: ["blasen", "handjob", "penis_v", "penis_a", "anreiben"],
+};
+
+export const passt = (aktId, haltungId) => {
+  const liste = HALTUNG_AKTE[haltungId];
+  return Array.isArray(liste) ? liste.includes(aktId) : false;
+};
+
 export const quellenFuer = (wahl) => {
   const a = AKTE.find((x) => x.id === wahl?.akt);
   const raus = [];
@@ -388,8 +418,9 @@ export const moeglich = (aktId, ortId, haltungId, quelle) => {
   const o = ORTE.find((x) => x.id === ortId);
   if (!a || !h) return true;
   if (a.nurHaltung && a.nurHaltung !== h.id) return false;
-  if (a.k && !a.k.includes(h.k)) return false;
-  if (o && !o.k.includes(h.k)) return false;
+  if (!passt(aktId, h.id)) return false;
+  if (!ks(h).some((k) => a.k.includes(k))) return false;
+  if (o && !ks(h).some((k) => o.k.includes(k))) return false;
   if (a.hand === "sie" && (quelle === 1 || quelle === 3)) return false;
   if (a.hand === "er" && quelle === 1) return false;
   if (a.mund === "sie" && quelle === 3) return false;
@@ -401,7 +432,7 @@ export const akteFuer = (ortId, haltungId, quelle) => AKTE.filter((a) => moeglic
 export const haltungenFuer = (ortId, aktId, quelle) => {
   const o = ORTE.find((x) => x.id === ortId);
   if (!o) return [];
-  return HALTUNGEN.filter((h) => o.k.includes(h.k) && moeglich(aktId, ortId, h.id, quelle));
+  return HALTUNGEN.filter((h) => ks(h).some((k) => o.k.includes(k)) && moeglich(aktId, ortId, h.id, quelle));
 };
 
 export const kamerasFuer = (aktId, ortId, haltungId, quelle) => {
@@ -410,8 +441,8 @@ export const kamerasFuer = (aktId, ortId, haltungId, quelle) => {
   return CAMS.filter((c) => {
     if (!zeigbar(aktId, c.id)) return false;
     if (h && c.klasse === "selbst" && h.steht) return true;
-    if (h && c.klasse === "selbst" && !["lie", "vier", "sitz_hoch"].includes(h.k)) return false;
-    if (h && c.klasse === "oben" && h.k === "vier") return false;
+    if (h && c.klasse === "selbst" && !ks(h).some((k) => ["lie", "vier", "sitz_hoch", "steh"].includes(k))) return false;
+    if (h && c.klasse === "oben" && ks(h).includes("vier")) return false;
     if (h && c.klasse === "hinten" && h.gesicht === "vorn") return false;
     if (c.klasse === "sie" && (quelle === 1 || a?.hand === "sie")) return false;
     if (a?.gesicht && !gesichtSichtbar(c.id, haltungId)) return false;
@@ -587,6 +618,7 @@ export const fehltListe = (wahl) => {
   if (wahl?.akt === "toy_v" || wahl?.akt === "toy_a") {
     if (!wahl?.toy) fehlt.push("Toy");
   }
+  if (wahl?.haltung && wahl?.akt && !passt(wahl.akt, wahl.haltung)) fehlt.push("passende Stellung");
   if (wahl?.akt && wahl?.cam && !zeigbar(wahl.akt, wahl.cam)) fehlt.push("passende Kamera");
   return fehlt;
 };
@@ -598,9 +630,10 @@ export const pruefe = (wahl) => {
 
 export const nachziehen = (wahl) => {
   const neu = { ...wahl };
-  if (neu.haltung && neu.akt && !moeglich(neu.akt, neu.ort, neu.haltung, neu.quelle)) {
+  if (neu.haltung && neu.akt && !passt(neu.akt, neu.haltung)) {
     const h = HALTUNGEN.find((x) => x.id === neu.haltung);
     if (!h) neu.haltung = null;
+    else if (!HALTUNG_AKTE[h.id]) neu.haltung = null;
   }
   if (neu.akt) neu.cam = kameraNach(neu.akt, neu.cam, CAMS);
   const q = quellenFuer(neu);

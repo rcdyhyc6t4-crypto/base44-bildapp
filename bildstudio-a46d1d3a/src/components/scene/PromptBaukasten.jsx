@@ -3,16 +3,43 @@ import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import SignedImage from "@/components/studio/SignedImage";
 import {
-  AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT,
-  TIEFE_TEXT, akteFuer, buildNeg, buildPrompt, fehltListe,
+  AKTE, AUSDRUCK, FINGER, HALTUNGEN, ORTE, QUELLEN, SPERMA, SQUIRT, TOYS,
+  TIEFE_TEXT, CAMS, akteFuer, buildNeg, buildPrompt, fehltListe,
   haltungSatz, haltungenFuer, kamerasFuer, kamerasSortiert, leereWahl,
   nachziehen, quellenFuer, refIds, vorschauText, toysFuer,
 } from "../../lib/promptNeu.js";
 
-const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
-const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90", marginBottom: 6 };
+const KEY_FELD = "venice_key";
 
-// Nur markierte Referenzfotos, nie der ganze Ordner.
+const KARTE = { border: "1px solid #e2e2e6", borderRadius: 10, padding: 10, marginBottom: 12, background: "#fbfbfc" };
+const LABEL = { fontSize: 11, letterSpacing: ".04em", textTransform: "uppercase", color: "#8a8a90" };
+
+const KURZ_AKT = {
+  blasen: "Blasen", lecken: "Lecken", neunundsechzig: "69",
+  fingern_v: "Sie fingert", fingern_a: "Sie fingert Po",
+  er_fingert_v: "Fingern", er_fingert_a: "Fingern Po",
+  penis_v: "Vaginal", penis_a: "Anal",
+  toy_v: "Toy vaginal", toy_a: "Toy anal",
+  handjob: "Handjob", rimming: "Rimming", sie_an_ihm: "Sie leckt ihn",
+  anreiben: "Anreiben", masturbiert: "Masturbieren", solo: "Solo",
+};
+
+const KURZ_HALTUNG = {
+  ruecken: "Rückenlage", bauch: "Bauchlage", seitlich: "Seitlage",
+  neunundsechzig: "69", vier: "Doggy", kante_lieg: "Kopf über Kante",
+  kante_sitz: "Sitz auf Kante", kante_steht: "Vorgebeugt", knieend: "Kniend",
+  sitz_schoss: "Auf dem Schoß", sitz_reiten: "Reiten", hoch_sitz: "Erhöht",
+  steht_vorn: "Stehend vorn", steht_wand: "An der Wand",
+  steht_hinten: "Stehend von hinten", auto_sitz: "Im Auto",
+};
+
+const KURZ_CAM = {
+  ich_koerper: "Über meinen Körper", ich_nah: "Ganz nah", ich_oben: "Von oben",
+  handy_neben: "Handy neben", handy_vorn: "Handy vorn", handy_hinten: "Handy hinten",
+  sie_handy: "Sie hält",
+};
+
+const kurz = (map, id, ersatz = "") => (id ? map[id] || ersatz : "");
 const refsOf = (p) => (p?.ref_ids ?? []).filter(Boolean);
 
 function Chips({ optionen, wert, bei }) {
@@ -43,11 +70,59 @@ function Chips({ optionen, wert, bei }) {
   );
 }
 
+function Kopf({ titel, wert }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+      <span style={LABEL}>{titel}</span>
+      <span style={{ fontSize: 11.5, fontWeight: 600, color: wert ? "#c2410c" : "#c9c9ce" }}>{wert || "—"}</span>
+    </div>
+  );
+}
+
 export default function PromptBaukasten({ personen = [], onSend }) {
   const [wahl, setWahl] = useState(leereWahl);
   const [dateien, setDateien] = useState({});
   const [personDateien, setPersonDateien] = useState({});
   const [offen, setOffen] = useState(true);
+  const [keyWert, setKeyWert] = useState("");
+  const [keyOffen, setKeyOffen] = useState(false);
+  const [keyStatus, setKeyStatus] = useState("");
+
+  useEffect(() => {
+    try {
+      setKeyWert(localStorage.getItem(KEY_FELD) || "");
+    } catch {
+      /* gesperrt */
+    }
+  }, []);
+
+  const speichereKey = (wert) => {
+    setKeyWert(wert);
+    setKeyStatus("");
+    try {
+      if (wert.trim()) localStorage.setItem(KEY_FELD, wert.trim());
+      else localStorage.removeItem(KEY_FELD);
+    } catch {
+      /* gesperrt */
+    }
+  };
+
+  const testeKey = async () => {
+    const wert = keyWert.trim();
+    if (!wert) {
+      setKeyStatus("kein Schlüssel");
+      return;
+    }
+    setKeyStatus("prüft …");
+    try {
+      const antwort = await fetch("https://api.venice.ai/api/v1/models?type=image", {
+        headers: { Authorization: `Bearer ${wert}` },
+      });
+      setKeyStatus(antwort.ok ? "gültig" : `abgelehnt (${antwort.status})`);
+    } catch {
+      setKeyStatus("nicht erreichbar");
+    }
+  };
 
   const { data: setData, isPending } = useQuery({
     queryKey: ["identity-sets"],
@@ -65,7 +140,6 @@ export default function PromptBaukasten({ personen = [], onSend }) {
     return eigen.length ? eigen : geladen;
   }, [personen, geladen]);
 
-  // Nur Personen mit mindestens einer markierten Referenz.
   const liste = useMemo(() => alle.filter((p) => refsOf(p).length > 0), [alle]);
   const ohneRef = alle.length - liste.length;
 
@@ -178,9 +252,24 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   const fehlt = useMemo(() => fehltListe(wahl), [wahl]);
   const fertig = fehlt.length === 0;
 
+  const stand = useMemo(() => {
+    const teile = [];
+    if (refIds(wahl).length) teile.push(`${refIds(wahl).length} Ref`);
+    if (wahl.ort) teile.push(ORTE.find((o) => o.id === wahl.ort)?.label);
+    if (wahl.haltung) teile.push(kurz(KURZ_HALTUNG, wahl.haltung));
+    if (wahl.akt) teile.push(kurz(KURZ_AKT, wahl.akt));
+    if (wahl.toy) teile.push(TOYS.find((t) => t.id === wahl.toy)?.label);
+    if (akt?.tiefe && wahl.tiefe !== 1) teile.push(TIEFE_TEXT[wahl.tiefe]);
+    if (wahl.ausdruck) teile.push(AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label);
+    if (wahl.squirt) teile.push(SQUIRT.find((s) => s.id === wahl.squirt)?.label);
+    if (wahl.sperma) teile.push(SPERMA.find((s) => s.id === wahl.sperma)?.label);
+    if (wahl.cam) teile.push(kurz(KURZ_CAM, wahl.cam));
+    return teile.filter(Boolean);
+  }, [wahl, akt]);
+
   const reihe = (titel, personenListe, istEr) => (
     <div style={{ marginBottom: 8 }}>
-      <div style={LABEL}>{titel} · {personenListe.length}</div>
+      <Kopf titel={`${titel} · ${personenListe.length}`} wert={istEr ? (wahl.meine.length ? "gesetzt" : "") : wahl.sieSet?.name || ""} />
       {!personenListe.length && (
         <div style={{ fontSize: 12, color: "#8a8a90" }}>
           {isPending ? "wird geladen …" : "Keine Person mit markierter Referenz."}
@@ -236,14 +325,61 @@ export default function PromptBaukasten({ personen = [], onSend }) {
   );
 
   return (
-    <div style={{ padding: 12 }}>
-      <button type="button" onClick={() => setOffen((o) => !o)} style={{ width: "100%", display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
-        <span>Baukasten</span>
-        <span>{offen ? "−" : "+"}</span>
-      </button>
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 2, padding: "10px 12px 8px", borderBottom: "1px solid #eeeef1", background: "#fff" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <button type="button" onClick={() => setOffen((o) => !o)} style={{ flex: 1, display: "flex", justifyContent: "space-between", background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 13.5, fontWeight: 600, color: "#1d1d1f" }}>
+            <span>Baukasten</span>
+            <span>{offen ? "−" : "+"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setKeyOffen((k) => !k)}
+            style={{
+              border: `1px solid ${keyWert ? "#0f766e" : "#c2410c"}`,
+              color: keyWert ? "#0f766e" : "#c2410c",
+              background: "#fff",
+              borderRadius: 6,
+              padding: "1px 6px",
+              fontSize: 10.5,
+              cursor: "pointer",
+            }}
+          >
+            {keyWert ? "Schlüssel" : "Schlüssel fehlt"}
+          </button>
+        </div>
+
+        {keyOffen && (
+          <div style={{ marginTop: 6, padding: 8, border: "1px solid #e2e2e6", borderRadius: 8, background: "#fbfbfc" }}>
+            <div style={{ fontSize: 11, color: "#6b6b70", marginBottom: 4 }}>Venice-Schlüssel, bleibt lokal</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type="password"
+                value={keyWert}
+                onChange={(e) => speichereKey(e.target.value)}
+                placeholder="VENICE_…"
+                style={{ flex: 1, minWidth: 0, border: "1px solid #dcdce1", borderRadius: 6, padding: "5px 7px", fontSize: 12 }}
+              />
+              <button type="button" onClick={testeKey} style={{ border: "1px solid #dcdce1", background: "#fff", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}>
+                testen
+              </button>
+            </div>
+            <div style={{ fontSize: 11, marginTop: 4, color: keyStatus === "gültig" ? "#0f766e" : "#a56a20" }}>
+              {keyStatus || (keyWert ? `gesetzt (${keyWert.length} Zeichen)` : "kein Schlüssel")}
+            </div>
+          </div>
+        )}
+
+        <div style={{ marginTop: 4, fontSize: 12, color: stand.length ? "#1d1d1f" : "#8a8a90", lineHeight: 1.45 }}>
+          {stand.length ? stand.join("  ›  ") : "noch nichts gewählt"}
+        </div>
+        <div style={{ marginTop: 2, fontSize: 11, color: "#8a8a90" }}>
+          {prompt.length}/1000 · {neg.length}/600{fertig ? " · vollständig" : ""}
+        </div>
+      </div>
 
       {offen && (
-        <div style={{ marginTop: 10 }}>
+        <div style={{ padding: 12 }}>
           <div style={KARTE}>
             {reihe("Ihr Bild", frauen, false)}
             {reihe("Dein Bild", maenner, true)}
@@ -267,14 +403,14 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Ort</div>
+            <Kopf titel="Ort" wert={ORTE.find((o) => o.id === wahl.ort)?.label} />
             <Chips wert={wahl.ort} optionen={ortListe.map((o) => ({ wert: o.id, text: o.label }))} bei={(v) => setze("ort", wahl.ort === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Stellung</div>
+            <Kopf titel="Stellung" wert={kurz(KURZ_HALTUNG, wahl.haltung)} />
             {haltungListe.length ? (
-              <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: h.label }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
+              <Chips wert={wahl.haltung} optionen={haltungListe.map((h) => ({ wert: h.id, text: kurz(KURZ_HALTUNG, h.id, h.label) }))} bei={(v) => setze("haltung", wahl.haltung === v ? null : v)} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst einen Ort wählen.</div>
             )}
@@ -282,9 +418,9 @@ export default function PromptBaukasten({ personen = [], onSend }) {
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Handlung</div>
+            <Kopf titel="Handlung" wert={kurz(KURZ_AKT, wahl.akt)} />
             {aktListe.length ? (
-              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
+              <Chips wert={wahl.akt} optionen={aktListe.map((a) => ({ wert: a.id, text: kurz(KURZ_AKT, a.id, a.label) }))} bei={(v) => setze("akt", wahl.akt === v ? null : v)} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Für diese Stellung gibt es keine Handlung.</div>
             )}
@@ -292,56 +428,56 @@ export default function PromptBaukasten({ personen = [], onSend }) {
 
           {toys.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Toy</div>
+              <Kopf titel="Toy" wert={TOYS.find((t) => t.id === wahl.toy)?.label} />
               <Chips wert={wahl.toy} optionen={toys.map((t) => ({ wert: t.id, text: t.label }))} bei={(v) => setze("toy", wahl.toy === v ? null : v)} />
             </div>
           )}
 
           {finger.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Finger</div>
+              <Kopf titel="Finger" wert={String(wahl.anzahl)} />
               <Chips wert={wahl.anzahl} optionen={finger.map((f) => ({ wert: f.max, text: f.label }))} bei={(v) => setze("anzahl", v)} />
             </div>
           )}
 
           {tiefen.length > 0 && (
             <div style={KARTE}>
-              <div style={LABEL}>Tiefe</div>
+              <Kopf titel="Tiefe" wert={TIEFE_TEXT[wahl.tiefe]} />
               <Chips wert={wahl.tiefe} optionen={tiefen} bei={(v) => setze("tiefe", v)} />
             </div>
           )}
 
           <div style={KARTE}>
-            <div style={LABEL}>Ausdruck</div>
+            <Kopf titel="Ausdruck" wert={AUSDRUCK.find((a) => a.id === wahl.ausdruck)?.label} />
             <Chips wert={wahl.ausdruck} optionen={AUSDRUCK.map((a) => ({ wert: a.id, text: a.label }))} bei={(v) => setze("ausdruck", wahl.ausdruck === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Squirt</div>
+            <Kopf titel="Squirt" wert={SQUIRT.find((s) => s.id === wahl.squirt)?.label} />
             <Chips wert={wahl.squirt} optionen={SQUIRT.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("squirt", wahl.squirt === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Sperma</div>
+            <Kopf titel="Sperma" wert={SPERMA.find((s) => s.id === wahl.sperma)?.label} />
             <Chips wert={wahl.sperma} optionen={SPERMA.map((s) => ({ wert: s.id, text: s.label }))} bei={(v) => setze("sperma", wahl.sperma === v ? null : v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Quelle</div>
+            <Kopf titel="Quelle" wert={QUELLEN.find((q) => q.id === wahl.quelle)?.label} />
             <Chips wert={wahl.quelle} optionen={QUELLEN.filter((q) => quelleListe.includes(q.id)).map((q) => ({ wert: q.id, text: q.label }))} bei={(v) => setze("quelle", v)} />
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Kamera</div>
+            <Kopf titel="Kamera" wert={kurz(KURZ_CAM, wahl.cam)} />
             {camListe.length ? (
-              <Chips wert={wahl.cam} optionen={camListe.map((c) => ({ wert: c.id, text: c.label }))} bei={(v) => setWahl((a) => ({ ...a, cam: v }))} />
+              <Chips wert={wahl.cam} optionen={camListe.map((c) => ({ wert: c.id, text: kurz(KURZ_CAM, c.id, c.label) }))} bei={(v) => setWahl((a) => ({ ...a, cam: v }))} />
             ) : (
               <div style={{ fontSize: 12, color: "#8a8a90" }}>Erst Handlung und Stellung wählen.</div>
             )}
           </div>
 
           <div style={KARTE}>
-            <div style={LABEL}>Vorschau</div>
+            <Kopf titel="Vorschau" />
             {zeilen.map((z) => (
               <div key={z} style={{ fontSize: 11.5, color: "#4a4a50", lineHeight: 1.5 }}>{z}</div>
             ))}
