@@ -1,151 +1,113 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Loader2, Search } from "lucide-react";
-import { base44 } from "@/api/base44Client";
-import SignedImage from "@/components/studio/SignedImage";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
-const KIND_LABEL = { environment: "Umfeld", toy: "Spielzeug" };
-const PRO_SEITE = 100;
+const QUELLEN = [
+  { id: "ordner", label: "Ordner der Person" },
+  { id: "referenz", label: "Nur Referenzen" },
+];
 
-// Auswahl aus der Bibliothek. Es wird nachgeladen, bis alles da ist: die Liste
-// endet nicht nach einer Seite. Referenzfotos stehen oben und sind mit "Ref"
-// gekennzeichnet, damit klar ist, was schon als Vorlage dient.
-export default function AssetPickDialog({ title = "Aus Bibliothek", kind, only, onClose, onPick }) {
-  const [menge, setMenge] = useState(PRO_SEITE);
-  const [suche, setSuche] = useState("");
-  const [nurRef, setNurRef] = useState(false);
+export default function AssetPickDialog({ offen, person, bilder = [], onWahl, onClose }) {
+  const [quelle, setQuelle] = useState("ordner");
+  const [gewaehlt, setGewaehlt] = useState([]);
 
-  const bedingung = {
-    ...(kind ? { kind } : {}),
-    ...(nurRef ? { ref: true } : {}),
+  const liste = useMemo(() => {
+    const roh = (bilder || []).filter((b) => !person || b.person === person);
+    return quelle === "referenz" ? roh.filter((b) => b.istReferenz) : roh;
+  }, [bilder, person, quelle]);
+
+  if (!offen) return null;
+
+  const umschalten = (id) =>
+    setGewaehlt((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]));
+
+  const uebernehmen = () => {
+    onWahl?.(gewaehlt);
+    setGewaehlt([]);
   };
-  const gefiltert = Object.keys(bedingung).length > 0;
-
-  const { data, isPending } = useQuery({
-    queryKey: ["assets", "pick", kind || "alle", nurRef ? "ref" : "alle", menge],
-    queryFn: () =>
-      gefiltert
-        ? base44.entities.ImageAsset.filter(bedingung, { sort: "-created_date", limit: menge })
-        : base44.entities.ImageAsset.list({ sort: "-created_date", limit: menge }),
-  });
-
-  const roh = data?.items ?? data;
-  const geladen = Array.isArray(roh) ? roh : [];
-
-  const assets = useMemo(() => {
-    const wort = suche.trim().toLowerCase();
-    const treffer = wort
-      ? geladen.filter((asset) => String(asset.name || "").toLowerCase().includes(wort))
-      : geladen;
-    return [...treffer].sort((a, b) => Number(Boolean(b.ref)) - Number(Boolean(a.ref)));
-  }, [geladen, suche]);
-
-  const leer = !isPending && assets.length === 0;
-  const mehrDa = !suche.trim() && geladen.length >= menge;
 
   return (
-    <Dialog open onOpenChange={(wert) => !wert && onClose()}>
-      <DialogContent aria-describedby={undefined} className="max-h-[85dvh] max-w-2xl overflow-y-auto">
-        <DialogTitle className="pr-8 text-base font-medium">{title}</DialogTitle>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-40 flex-1">
-            <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={suche}
-              onChange={(event) => setSuche(event.target.value)}
-              placeholder="Nach Namen suchen"
-              className="h-9 pl-8"
-            />
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={nurRef ? "secondary" : "outline"}
-            onClick={() => setNurRef((wert) => !wert)}
-          >
-            Nur Referenzfotos
-          </Button>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
+      <div style={{ width: "min(760px, 92vw)", maxHeight: "86vh", overflow: "auto", background: "#141414", border: "1px solid #333", borderRadius: 12, padding: 14, color: "#e8e8e8" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+          <strong style={{ fontSize: 14 }}>Bilder wählen</strong>
+          <button type="button" onClick={onClose} style={{ background: "none", border: "none", color: "#9a9a9a", cursor: "pointer" }}>
+            schließen
+          </button>
         </div>
 
-        <p className="text-[12px] text-muted-foreground">
-          {kind
-            ? "Nur als " + (KIND_LABEL[kind] || "Bild") + " markierte Bilder. Ist nichts markiert, erscheint alles."
-            : 'Referenzfotos sind mit "Ref" gekennzeichnet und stehen oben. Zugeordnete Bilder ohne diese Marke sind keine Referenz.'}
-        </p>
+        <div style={{ display: "flex", gap: 7, marginBottom: 12 }}>
+          {QUELLEN.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => setQuelle(q.id)}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 8,
+                border: quelle === q.id ? "1px solid #c2410c" : "1px solid #3a3a3a",
+                background: quelle === q.id ? "#2a1a12" : "#1b1b1b",
+                color: "#e8e8e8",
+                fontSize: 12.5,
+                cursor: "pointer",
+              }}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
 
-        {isPending ? (
-          <p className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Bilder werden geladen …
-          </p>
-        ) : leer ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {suche.trim()
-              ? "Kein Bild mit diesem Namen."
-              : nurRef
-                ? "Noch kein Bild als Referenzfoto markiert."
-                : "Keine Bilder in der Bibliothek."}
-          </p>
+        {liste.length ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+            {liste.map((b) => {
+              const an = gewaehlt.includes(b.id);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => umschalten(b.id)}
+                  style={{
+                    padding: 0,
+                    border: an ? "2px solid #c2410c" : "1px solid #333",
+                    borderRadius: 8,
+                    overflow: "hidden",
+                    background: "#1b1b1b",
+                    cursor: "pointer",
+                    position: "relative",
+                  }}
+                >
+                  <img src={b.url} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} />
+                  {b.istReferenz ? (
+                    <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10, background: "#c2410c", color: "#fff", borderRadius: 4, padding: "1px 4px" }}>
+                      Referenz
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         ) : (
-          <>
-            <p className="text-[12px] text-muted-foreground">
-              {assets.length} von {geladen.length} geladenen Bildern
-            </p>
-
-            <div className="grid grid-cols-3 gap-2 md:grid-cols-4">
-              {assets.map((asset) => {
-                const blocked = Boolean(only) && !only.includes(asset.kind);
-                return (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    disabled={blocked}
-                    title={
-                      blocked
-                        ? "Umfeld- und Spielzeugbilder sind nicht als Referenz wählbar."
-                        : asset.name || undefined
-                    }
-                    onClick={() => onPick(asset)}
-                    className={
-                      "relative overflow-hidden rounded-lg border transition " +
-                      (blocked ? "cursor-not-allowed opacity-40" : "hover:border-primary")
-                    }
-                  >
-                    <SignedImage
-                      image={{ file_uri: asset.thumbnail_url || asset.file_url }}
-                      className="aspect-square w-full object-cover"
-                    />
-                    {asset.ref && (
-                      <span className="absolute left-0 top-0 rounded-br bg-primary px-1 py-0.5 text-[10px] font-medium text-primary-foreground">
-                        Ref
-                      </span>
-                    )}
-                    {asset.name && (
-                      <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">
-                        {asset.name}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {mehrDa && (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={() => setMenge((wert) => wert + PRO_SEITE)}
-              >
-                Weitere {PRO_SEITE} Bilder laden
-              </Button>
-            )}
-          </>
+          <div style={{ fontSize: 12.5, color: "#8a8a8a" }}>Keine Bilder in dieser Ansicht.</div>
         )}
-      </DialogContent>
-    </Dialog>
+
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14 }}>
+          <button
+            type="button"
+            disabled={!gewaehlt.length}
+            onClick={uebernehmen}
+            style={{
+              padding: "8px 14px",
+              borderRadius: 8,
+              border: "1px solid #c2410c",
+              background: gewaehlt.length ? "#c2410c" : "#333",
+              color: "#fff",
+              fontSize: 13,
+              cursor: gewaehlt.length ? "pointer" : "not-allowed",
+            }}
+          >
+            {gewaehlt.length} übernehmen
+          </button>
+          <span style={{ fontSize: 12, color: "#8a8a8a" }}>{liste.length} Bilder</span>
+        </div>
+      </div>
+    </div>
   );
 }

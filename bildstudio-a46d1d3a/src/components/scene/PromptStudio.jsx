@@ -110,8 +110,9 @@ export default function PromptStudio() {
     setPersonIds((current) => current.filter((id) => {
       const set = sets.find((row) => row.id === id);
       if (!set) return false;
+      if (!needed) return true;
       if (set.kind === "him") return brauchtIhn;
-      return brauchtSie || !needed;
+      return brauchtSie;
     }));
   }, [brauchtSie, brauchtIhn, needed, sets]);
 
@@ -241,7 +242,13 @@ export default function PromptStudio() {
               </Button>
               {builder && (
                 <div className="mt-2">
-                  <PromptBaukasten onTake={takeBuilt} onMissing={setBauFehlt} onClose={() => setBuilder(false)} />
+                  <PromptBaukasten
+                    onTake={takeBuilt}
+                    onMissing={setBauFehlt}
+                    onClose={() => setBuilder(false)}
+                    personIds={personIds}
+                    onPersons={(id, istEr) => waehle(istEr, id)}
+                  />
                 </div>
               )}
             </div>

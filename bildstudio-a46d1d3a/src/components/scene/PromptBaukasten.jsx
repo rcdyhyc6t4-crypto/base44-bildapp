@@ -10,6 +10,7 @@ import {
   kleidungFuer, leereWahl, lookFuer, orteFuer, posesFuer, tiefeFuer,
   uebersicht, werkzeugeFuer, winkelFuer,
 } from "@/lib/promptBaukasten";
+import PersonenWahl from "@/components/scene/PersonenWahl";
 
 const SPEICHER = "baukasten_wahl_v40";
 
@@ -455,7 +456,7 @@ function leer() {
   }
 }
 
-export default function PromptBaukasten({ onTake, onClose, onMissing }) {
+export default function PromptBaukasten({ onTake, onClose, onMissing, personIds = [], onPersons }) {
   const [wahl, setWahl] = useState(leer);
   const [offen, setOffen] = useState(true);
   const [kopiert, setKopiert] = useState("");
@@ -568,6 +569,8 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
 
       {offen && (
         <div className="flex flex-col gap-4">
+          <PersonenWahl personIds={personIds} bei={(id, istEr) => onPersons?.(id, istEr)} />
+
           <Feld k="art">
             <Chips
               wert={wahl.art}
@@ -779,13 +782,4 @@ export default function PromptBaukasten({ onTake, onClose, onMissing }) {
               Zurücksetzen
             </button>
             {onClose && (
-              <button type="button" onClick={() => setOffen(false) || onClose()} className="ml-auto rounded-lg px-3 py-2 text-sm text-neutral-500">
-                schließen
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+              <button type="button" onClick={() => setOffen(false) || onClose()} className="ml-auto rounded-lg px-3
